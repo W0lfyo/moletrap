@@ -1,0 +1,39 @@
+# Internal notes, never published
+BRIEF.md
+CLAUDE.md
+AGENTS.md
+PLAN.md
+HANDOFF.md
+RESEARCH.md
+CHECKLIST.md
+PROJET_SIMPLE.md
+AUDIT*.md
+.claude/
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.mnemonic
+wallets/
+secrets/
+
+# Dependencies and build output
+node_modules/
+dist/
+build/
+coverage/
+artifacts/
+cache/
+fhevmTemp/
+typechain-types/
+*.tsbuildinfo
+
+# Editors and OS
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+*.log
