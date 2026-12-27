@@ -17,6 +17,8 @@ AUDIT*.md
 *.key
 *.pem
 *.mnemonic
+[Kk]ey*.txt
+*[Ww]allet*.txt
 wallets/
 secrets/
 
