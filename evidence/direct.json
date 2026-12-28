@@ -1,0 +1,38 @@
+{
+  "date": "2026-12-28T00:32:49.783Z",
+  "chainId": 97,
+  "deploy": {
+    "hash": "0xbc7a5a2e6f2db14f5d3c9d7e68bb600edcb86a01389924269619ea831b87fee1",
+    "gas": 772224,
+    "costInTestBnb": "0.0000772224",
+    "confirmationSeconds": 1.5
+  },
+  "contract": "0xD6127FA21e959e39d4C74A9D56EE03a07bECfcb2",
+  "load": {
+    "hash": "0xf853fa869cce67caea6c30e5a3586090d61fad562076b547595d74e153c1ad23",
+    "gas": 384796,
+    "costInTestBnb": "0.0000384796",
+    "confirmationSeconds": 1.5
+  },
+  "rightWitnessClaim": {
+    "hash": "0x07491606bebedb00911ac96805599abd7d6428595405742fd3407caf3d4fb0de",
+    "gas": 381622,
+    "costInTestBnb": "0.000381622",
+    "confirmationSeconds": 1.5
+  },
+  "rightWitnessResult": {
+    "answer": "full 256-bit reward",
+    "decryptionSeconds": 11.6
+  },
+  "wrongWitnessClaim": {
+    "hash": "0xad7632932d78bb924366d78a0895896f99dc613f9b83d05e19c598cafb03957a",
+    "gas": 381622,
+    "costInTestBnb": "0.0000381622",
+    "confirmationSeconds": 1.5
+  },
+  "wrongWitnessResult": {
+    "answer": "zero",
+    "decryptionSeconds": 11.2
+  },
+  "strangerReadsWitnessAnswer": "refused: User 0x9781a80Ea5A14134c27c4f2907A428E8F3540d4c is not authorized to decrypt handle 0x40644cd5d3c22eba3737bdf748a86c99d5a4992d67ff00000000000000610800!"
+}

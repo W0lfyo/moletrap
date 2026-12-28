@@ -9,7 +9,7 @@ import { bscTestnet, sepolia } from 'viem/chains';
 
 const { viem } = await network.create({ network: 'bscTestnet' });
 const [team, witness, stranger] = await viem.getWalletClients();
-const publicClient = await viem.getPublicClient();
+const publicClient = await viem.getPublicClient({ pollingInterval: 1_000 });
 
 setFhevmRuntimeConfig({});
 const fhevm = createFhevmClient({
@@ -40,11 +40,13 @@ export async function timed<T>(label: string, action: () => Promise<T>): Promise
 
 /** Waits for the transaction, then records its hash, its gas and its cost. */
 export async function record(label: string, hash: Hex) {
+  const start = performance.now();
   const receipt = await publicClient.waitForTransactionReceipt({ hash });
+  const seconds = Number(((performance.now() - start) / 1000).toFixed(1));
   if (receipt.status !== 'success') throw new Error(`${label} reverted: ${hash}`);
   const cost = formatEther(receipt.gasUsed * receipt.effectiveGasPrice);
-  report[label] = { hash, gas: Number(receipt.gasUsed), costInTestBnb: cost };
-  console.log(`${label}: ${receipt.gasUsed} gas, ${cost} tBNB, ${hash}`);
+  report[label] = { hash, gas: Number(receipt.gasUsed), costInTestBnb: cost, confirmationSeconds: seconds };
+  console.log(`${label}: ${receipt.gasUsed} gas, ${cost} tBNB, confirmed in ${seconds} s, ${hash}`);
   return receipt;
 }
 
@@ -75,8 +77,10 @@ export async function decryptAs(reader: WalletClient, contractAddress: Address, 
   return BigInt(clear.value as bigint);
 }
 
-export function saveReport(name: string) {
+/** Writes the evidence, then exits: the Zama workers would keep the process alive. */
+export function saveReport(name: string): never {
   mkdirSync('evidence', { recursive: true });
   writeFileSync(`evidence/${name}.json`, `${JSON.stringify(report, null, 2)}\n`);
   console.log(`Saved evidence/${name}.json`);
+  process.exit(0);
 }

@@ -1,0 +1,37 @@
+{
+  "date": "2026-12-28T00:29:55.287Z",
+  "chainId": 97,
+  "deploy": {
+    "hash": "0x4c7f48e0b987172ebea3674b309d0382361bda106e3646fc3ea92c6f4d54d1cb",
+    "gas": 856943,
+    "costInTestBnb": "0.0000856943",
+    "confirmationSeconds": 1.5
+  },
+  "contract": "0xDa094543eb502e91dB447f51eD32B5af52067D80",
+  "load": {
+    "hash": "0xd1bb3012bd5ef3a8d0be0e63c2706270a6e1d1d4b2416e443d93b3b3184fe8f1",
+    "gas": 384735,
+    "costInTestBnb": "0.0000461682",
+    "confirmationSeconds": 1.5
+  },
+  "rightWitnessClaim": {
+    "hash": "0x61dd2fb990e4b9c2f816891285800d362883d2e4b8b8ee5d71a2284898efce1d",
+    "gas": 456288,
+    "costInTestBnb": "0.0000456288",
+    "confirmationSeconds": 1.5
+  },
+  "rightWitnessResult": {
+    "answer": "full 256-bit reward",
+    "decryptionSeconds": 11.2
+  },
+  "wrongWitnessClaim": {
+    "hash": "0x8e509d3dea418f8dee23541e1aeaa77e957e2970b7e3c2dec7e68093ceda57df",
+    "gas": 439164,
+    "costInTestBnb": "0.0000439164",
+    "confirmationSeconds": 1.5
+  },
+  "wrongWitnessResult": {
+    "answer": "zero",
+    "decryptionSeconds": 11
+  }
+}
