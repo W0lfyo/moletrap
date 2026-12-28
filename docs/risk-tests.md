@@ -65,18 +65,6 @@ Contract [`DrawnMarks`](../contracts/risk-tests/DrawnMarks.sol) at [`0x63BF…99
 
 The partners sign to read their version. They need no BNB.
 
-## 4. A funded Zcash wallet as the reward
-
-The whole flow on BSC testnet, with the wallet of part 2 as the reward. Hashes in [`evidence/funded-run.json`](../evidence/funded-run.json).
-
-1. The 24 words were typed in the script, encrypted, and stored in trap 4 ([`0xd933…5bf7`](https://testnet.bscscan.com/tx/0xd93395a1a53e5c8cdaae3c8ae96a3310d5f059bd5558b6a876df5718917d5bf7)). The viewing key of the wallet is public in the same trap, in `rewardWallet`.
-2. The right report ([`0x3bd2…6444`](https://testnet.bscscan.com/tx/0x3bd2716f33e90370b8e07eb24db3a73ba5342a3d0192b043944e8456c5c56444)) gave the witness the same 24 words. The bond of partner 2 was seized ([`0x43a4…d5e5`](https://testnet.bscscan.com/tx/0x43a48072f42d82845a4aa83f43d316192587e8585ba8b8c8547793fbbf11d5e5)).
-3. The wallet then paid 0.005 ZEC to a new address: [`9d12b342…afcf91`](https://bonsai-testnet.zecblock.com/tx/9d12b3425c4ee7508d8b6d3a515cff495c2a64646e18c6ec89c816a1b4afcf91), block 4,792,000 of the Zcash testnet.
-
-With the viewing key read from trap 4, we opened this payment and the two of part 2: 0.005, 0.001 and 0.005 ZEC. So the key in the contract is the key of the wallet that paid.
-
-What this run does not show: the payment was sent by hand from Noir Wallet, where this wallet was already open. Restoring it from its 24 words was tested in part 2.
-
 ## Run it again
 
 ```sh
