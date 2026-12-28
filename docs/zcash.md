@@ -40,11 +40,23 @@ A contract on BNB Chain cannot send ZEC, and the witness must not give an addres
 
 With words of a public chain, everyone could follow the reward from the wallet to the witness, then every payment after it. With Zcash:
 
-- the viewing key, public in the trap, lets a witness look at the balance before reporting, in a wallet that imports such keys, without being able to spend it. Our site does not show this balance;
+- the viewing key, public in the trap, lets a witness look at the money before reporting, without being able to spend it. The site shows it: see below;
 - it also shows the first payment out of the wallet: amount and receiving address;
 - after that payment, to a new address, the key shows nothing more.
 
 So the witness is not invisible: the one address it moves the reward to can be read by all. It must be new, and used for nothing else.
+
+### How the site reads the reward
+
+A browser cannot talk to a Zcash server, so the relay does it, with public data only: [`scripts/zcash/reward.ts`](../scripts/zcash/reward.ts).
+
+1. It reads the public text of the trap: a viewing key, and the payment that filled the wallet.
+2. It opens this payment with the key, and checks the amount against the commitment written on chain.
+3. It computes the *nullifier* of this money: the number that the network publishes when it is spent, and that only the viewing key can predict. It then looks for it in every block since the payment. Nothing tells the Zcash server which one we look for.
+
+Naming the payment matters: finding the money of a wallet without it means trying the key on every private payment, about 20 minutes of computing for a month of blocks. With it, a day of blocks takes about a second.
+
+What it does not do: money added later by another payment is not counted, and the site relies on our relay to read the chain. `npm run check-zec -- 7` reads the same thing without the relay, for trap 7 or any other. Trap 7 is older than this: its payment is written in [`shared/moletrap.ts`](../shared/moletrap.ts), not in the contract.
 
 ## 3. The reward is a funded wallet
 
@@ -74,7 +86,7 @@ npm ci --ignore-scripts
 npm run check-zec
 ```
 
-For the reward, it reads the viewing key in the trap on BSC testnet, downloads the payments of [`evidence/zcash.json`](../evidence/zcash.json) from a public Zcash server, and opens them. A payment opens only if this wallet sent it. The code is in [`scripts/zcash/`](../scripts/zcash), and [`test/zcash.test.ts`](../test/zcash.test.ts) checks its keys with the official [Zcash test vectors](https://github.com/zcash/zcash-test-vectors).
+For the reward, it reads the viewing key in the trap on BSC testnet, downloads the payments of [`evidence/zcash.json`](../evidence/zcash.json) from a public Zcash server, and opens them. A payment opens only if this wallet sent it. It ends with what is left in the wallet. The code is in [`scripts/zcash/`](../scripts/zcash), and [`test/zcash.test.ts`](../test/zcash.test.ts) checks its keys with the official [Zcash test vectors](https://github.com/zcash/zcash-test-vectors).
 
 ## 5. Run it yourself
 

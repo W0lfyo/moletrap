@@ -4,7 +4,7 @@ import { formatEther, formatUnits, toHex, type Hex } from 'viem';
 import fullFlow from '../../evidence/full-flow.json' with { type: 'json' };
 import { formatOpening, formatPrice, formatSupply, parseLeak } from '../../shared/leak.ts';
 import { reportToMemo, type Report } from '../../shared/memo.ts';
-import { DEMO, EXPLORER, MOLETRAP, ZCASH } from '../../shared/moletrap.ts';
+import { DEMO, EXPLORER, FUNDED_BY_HAND, MOLETRAP, ZCASH } from '../../shared/moletrap.ts';
 import {
   newMask,
   newWords,
@@ -16,6 +16,8 @@ import {
 } from '../../shared/secret.ts';
 import { collectPayments, openTrap, relayInfo, sendReport, settleReport } from './relay.ts';
 import { forgetReports, keepReport, keptReports, type KeptReport } from './reports.ts';
+import { showReward } from './reward.ts';
+import { $, el, link, show, step, txLink, zecLink } from './ui.ts';
 import { chain, contract, encryptPair, findReport, readReport, readVersion, zama } from './zama.ts';
 import type { Wallet } from './zec.ts';
 
@@ -27,46 +29,6 @@ let trap: Trap | undefined;
 let mole: number | undefined;
 /** True once a right report has named the mole of this trap. */
 let found = false;
-
-const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  props: Partial<HTMLElementTagNameMap[K]> = {},
-  ...children: (Node | string)[]
-) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
-  return node;
-}
-const link = (href: string, text: string) => el('a', { href, target: '_blank', rel: 'noreferrer' }, text);
-const txLink = (hash: string, text = 'transaction') => link(`${EXPLORER}/tx/${hash}`, text);
-
-/** One line per real step. It turns green only when the step has succeeded. A long step can change its text with `say`. */
-async function step<T>(list: string, text: string, action: (say: (text: string) => void) => Promise<T>, done?: (result: T) => (Node | string)[]) {
-  const line = el('li', {}, text);
-  $(list).append(line);
-  try {
-    const result = await action((now) => (line.textContent = now));
-    line.className = 'done';
-    line.replaceChildren(...(done?.(result) ?? [text]));
-    return result;
-  } catch (error) {
-    line.className = 'failed';
-    line.textContent = messageOf(error);
-    throw error;
-  }
-}
-
-function messageOf(error: unknown) {
-  const text = error instanceof Error ? error.message.split('\n')[0] : '';
-  return text.length > 0 && text.length < 160 ? text : 'A network service did not answer. Try again.';
-}
-
-function show(id: string) {
-  $(id).hidden = false;
-  $(id).scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
 
 /** A number of a version, with the digits that differ from the real plan highlighted. */
 function marked(text: string, reference: string) {
@@ -267,7 +229,7 @@ async function payReport(sealed: Report, wallet: Wallet | undefined): Promise<nu
       'report-progress',
       `Paying ${transfer.amount} test ZEC with your report inside: confirm in Noir Wallet`,
       () => wallet.pay(transfer),
-      (id) => ['Paid, with your report inside: ', link(`https://testnet.zecblock.com/tx/${id}`, 'Zcash transaction')],
+      (id) => ['Paid, with your report inside: ', zecLink(id)],
     );
   } else {
     $('report-progress').append(paymentByHand(transfer));
@@ -443,6 +405,8 @@ $('recorded').append(
   ...recorded.map(([key, text]) => el('li', {}, txLink((fullFlow[key] as { hash: string }).hash, text))),
 );
 $('footer').append('Contract: ', link(`${EXPLORER}/address/${MOLETRAP}`, MOLETRAP));
+
+showReward($('reward'), FUNDED_BY_HAND.trapId);
 
 // Zama takes a second or two to load: start early. If it fails, the first click tries again.
 zama().catch(() => undefined);

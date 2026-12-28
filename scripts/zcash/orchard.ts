@@ -1,6 +1,7 @@
-// Two things about a Zcash wallet, without any wallet software:
+// Three things about a Zcash wallet, without any wallet software:
 // - which viewing key its 24 words give;
-// - what a viewing key shows of a payment: sent (amount, receiver) or received (amount, message).
+// - what a viewing key shows of a payment: sent (amount, receiver) or received (amount, message);
+// - the mark that a received payment leaves on chain when it is spent.
 // Written from the Zcash protocol specification, ZIP 32 and ZIP 316. `test/zcash.test.ts` checks it with official values.
 import { chacha20poly1305 } from '@noble/ciphers/chacha.js';
 import { blake2b } from '@noble/hashes/blake2.js';
@@ -9,6 +10,7 @@ import { bech32m } from '@scure/base';
 import { mnemonicToSeedSync } from '@scure/bip39';
 import { bytesToHex, bytesToNumberLE, concatBytes, hexToBytes, numberToBytesLE } from '@noble/curves/utils.js';
 
+import { poseidon } from './poseidon.ts';
 import { bitsOf, bitsOfBytes, commit, hashToPoint, Pallas, type Point } from './sinsemilla.ts';
 
 const { Fp, Fn } = Pallas;
@@ -141,6 +143,37 @@ export function receivedIn(transaction: Uint8Array, key: bigint): Received[] {
     .map((part) => openNote(noteOf(part), key))
     .filter((note) => note !== undefined);
 }
+
+export type Coin = { amount: bigint; nullifier: string };
+
+/**
+ * The money that a transaction left in a wallet, change included. Each coin comes with its nullifier: the number that
+ * appears on chain when the coin is spent, and never before. Only the viewing key can compute it.
+ */
+export function coinsIn(transaction: Uint8Array, key: ViewingKey): Coin[] {
+  const readers = [incomingKey(key), incomingKey(changeKey(key))];
+  return actionsOf(transaction).flatMap((part) => {
+    const note = noteOf(part);
+    const checked = readers.map((reader) => {
+      const plain = open(cipherKeyOf(note, reader), note.sealed);
+      return plain && checkNote(note, plain, receiverOf(plain, reader));
+    }).find((found) => found !== undefined);
+    if (checked === undefined || checked.amount === 0n) return [];
+    const scalar = Fp.add(poseidon(bytesToNumberLE(key.nk), bytesToNumberLE(note.nullifier)), checked.psi);
+    const { x } = hashToPoint('z.cash:Orchard', utf8ToBytes('K')).multiply(scalar).add(checked.point).toAffine();
+    return [{ amount: checked.amount, nullifier: bytesToHex(numberToBytesLE(x, 32)) }];
+  });
+}
+
+/** A wallet sends its change to itself with a second key, made from the first one (ZIP 32). */
+const changeKey = ({ ak, nk, rivk }: ViewingKey): ViewingKey => ({
+  ak,
+  nk,
+  rivk: numberToBytesLE(Fn.create(bytesToNumberLE(expand(rivk, byte(0x83), ak!, nk))), 32),
+});
+
+/** How many private parts a transaction has: opening each one takes about 20 milliseconds. */
+export const partsOf = (transaction: Uint8Array) => actionsOf(transaction).length;
 const noteOf = (part: (from: number, to: number) => Uint8Array): SealedNote => ({
   nullifier: part(32, 64),
   commitment: part(96, 128),
@@ -156,15 +189,14 @@ export function disclose(transaction: Uint8Array, key: bigint): Disclosure[] {
     const note = noteOf(part);
     if (openNote(note, key) === undefined) return [];
     const cipherKey = cipherKeyOf(note, key);
-    const base = hashToPoint('z.cash:Orchard-gd', open(cipherKey, note.sealed)!.slice(1, 12));
-    return [{ action, key: bytesToHex(cipherKey), receiver: bytesToHex(pointBytes(base.multiply(key))) }];
+    return [{ action, key: bytesToHex(cipherKey), receiver: bytesToHex(receiverOf(open(cipherKey, note.sealed)!, key)) }];
   });
 }
 
 export function openDisclosed(transaction: Uint8Array, { action, key, receiver }: Disclosure): Received | undefined {
   const note = noteOf(actionsOf(transaction)[action]);
   const plain = open(hexToBytes(key), note.sealed);
-  return plain && checkNote(note, plain, hexToBytes(receiver));
+  return plain && received(checkNote(note, plain, hexToBytes(receiver)));
 }
 
 type SealedNote = { nullifier: Uint8Array; commitment: Uint8Array; ephemeral: Uint8Array; sealed: Uint8Array };
@@ -172,16 +204,22 @@ type SealedNote = { nullifier: Uint8Array; commitment: Uint8Array; ephemeral: Ui
 /** Opens a payment as its receiver. The sender could write any amount: only the one in the commitment is real. */
 export function openNote(note: SealedNote, key: bigint): Received | undefined {
   const plain = open(cipherKeyOf(note, key), note.sealed);
-  if (plain === undefined) return undefined;
-  const base = hashToPoint('z.cash:Orchard-gd', plain.slice(1, 12));
-  return checkNote(note, plain, pointBytes(base.multiply(key)));
+  return plain && received(checkNote(note, plain, receiverOf(plain, key)));
 }
+const received = (checked: CheckedNote | undefined): Received | undefined =>
+  checked && { amount: checked.amount, memo: checked.memo };
+
+/** The address of ours that an opened payment was made to. */
+const receiverOf = (plain: Uint8Array, key: bigint) =>
+  pointBytes(hashToPoint('z.cash:Orchard-gd', plain.slice(1, 12)).multiply(key));
 
 const cipherKeyOf = ({ ephemeral }: SealedNote, key: bigint) =>
   hash(32, 'Zcash_OrchardKDF', pointBytes(pointFrom(ephemeral).multiply(key)), ephemeral);
 
+type CheckedNote = Received & { psi: bigint; point: Point };
+
 /** Computes the commitment again from the opened payment and its receiver `pk`. */
-function checkNote({ nullifier, commitment }: SealedNote, plain: Uint8Array, pk: Uint8Array): Received | undefined {
+function checkNote({ nullifier, commitment }: SealedNote, plain: Uint8Array, pk: Uint8Array): CheckedNote | undefined {
   const [kind, amount, seed] = [plain[0], plain.slice(12, 20), plain.slice(20, 52)];
   const g = pointBytes(hashToPoint('z.cash:Orchard-gd', plain.slice(1, 12)));
   const psi = Fp.create(bytesToNumberLE(expand(seed, byte(9), nullifier)));
@@ -189,9 +227,9 @@ function checkNote({ nullifier, commitment }: SealedNote, plain: Uint8Array, pk:
   const source = kind === 3 ? [byte(11), g, pk, amount, nullifier, numberToBytesLE(psi, 32)] : [byte(5), nullifier];
   const random = Fn.create(bytesToNumberLE(expand(seed, ...source)));
   const bits = [...bitsOfBytes(concatBytes(g, pk, amount)), ...bitsOf(bytesToNumberLE(nullifier), 255), ...bitsOf(psi, 255)];
-  const { x } = commit('z.cash:Orchard-NoteCommit', bits, random).toAffine();
-  if (x !== bytesToNumberLE(commitment)) return undefined;
-  return { amount: bytesToNumberLE(amount), memo: plain.slice(52) };
+  const point = commit('z.cash:Orchard-NoteCommit', bits, random);
+  if (point.toAffine().x !== bytesToNumberLE(commitment)) return undefined;
+  return { amount: bytesToNumberLE(amount), memo: plain.slice(52), psi, point };
 }
 
 function open(key: Uint8Array, sealed: Uint8Array): Uint8Array | undefined {

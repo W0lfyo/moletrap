@@ -3,7 +3,9 @@ import { describe, it } from 'node:test';
 
 import { bytesToHex, bytesToNumberLE, hexToBytes } from '@noble/curves/utils.js';
 
-import { disclose, incomingKey, openDisclosed, openNote, parseViewingKey, receivedIn, sameKey, viewingKeyOfSeed } from '../scripts/zcash/orchard.ts';
+import { coinsIn, disclose, incomingKey, openDisclosed, openNote, parseViewingKey, receivedIn, sameKey, viewingKeyOfSeed } from '../scripts/zcash/orchard.ts';
+import { readRewardText, writeReward } from '../shared/reward.ts';
+import real from './zcash-coins.json' with { type: 'json' };
 import official from './zcash-notes.json' with { type: 'json' };
 
 /** From zcash-test-vectors (unified_full_viewing_keys.json), accounts 0 and 1 of the seed 00 01 02 … 1f, real coins. */
@@ -86,5 +88,33 @@ describe('Zcash payments received, with the official test values', () => {
     // The published key opens neither the other part, nor a payment to someone else.
     assert.equal(openDisclosed(transaction, { ...shown, action: 0 }), undefined);
     assert.equal(openDisclosed(transaction, { ...shown, receiver: other.commitment }), undefined);
+  });
+});
+
+/** Four real payments in a row: each one spent the change of the one before. The network accepted their nullifiers. */
+describe('Money in a reward wallet, with real payments of the Zcash testnet', () => {
+  const key = parseViewingKey(real.viewingKey);
+  const transactions = real.transactions.map((text) => hexToBytes(text));
+  const spentIn = (transaction: Uint8Array) => [0, 1].map((i) => bytesToHex(transaction.slice(26 + i * 820 + 32, 26 + i * 820 + 64)));
+
+  it('finds the money left by each payment, and the payment that spends it', () => {
+    const left = transactions.map((transaction) => coinsIn(transaction, key));
+    assert.deepEqual(left.map((coins) => coins.map(({ amount }) => amount)), [[1_497_600n], [1_395_200n], [892_800n], []]);
+    for (const [i, [coin]] of left.slice(0, 3).entries()) {
+      const spends = transactions.map((transaction) => spentIn(transaction).includes(coin.nullifier));
+      assert.deepEqual(spends, transactions.map((_, j) => j === i + 1));
+    }
+  });
+
+  it('finds nothing with the key of another wallet', () => {
+    assert.deepEqual(coinsIn(transactions[0], parseViewingKey(OFFICIAL[0].text)), []);
+  });
+
+  it('reads the wallet of a trap, and ignores any other text', () => {
+    const wallet = { viewingKey: real.viewingKey, payment: 'ab'.repeat(32) };
+    assert.deepEqual(readRewardText(writeReward(wallet)), wallet);
+    for (const text of ['', 'Demo wallet, never funded', real.viewingKey, `${writeReward(wallet)} `, wallet.payment]) {
+      assert.equal(readRewardText(text), undefined);
+    }
   });
 });

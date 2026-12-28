@@ -16,7 +16,9 @@ import { nonceManager, privateKeyToAccount } from 'viem/accounts';
 import { bscTestnet } from 'viem/chains';
 
 import { memoToReport, type Report } from '../shared/memo.ts';
-import { DEMO, MOLETRAP, moletrapAbi, REPORT_COUNT_SLOT, ZCASH } from '../shared/moletrap.ts';
+import { rewardReader, WrongReward } from '../scripts/zcash/reward.ts';
+import { DEMO, FUNDED_BY_HAND, MOLETRAP, moletrapAbi, REPORT_COUNT_SLOT, ZCASH } from '../shared/moletrap.ts';
+import { readRewardText, writeReward, type RewardState } from '../shared/reward.ts';
 import { zecPayments, type ZecPayment } from './zcash.ts';
 
 /** The usual price is 0.1 gwei. Above ten times that, the relay waits rather than empty its account. */
@@ -26,6 +28,7 @@ const RESERVE = 1_000_000_000_000_000n;
 const MAX_BODY = 20_000;
 const MINUTE = 60_000;
 const REQUESTS_PER_MINUTE = 12;
+const REWARDS_PER_MINUTE = 30;
 /** So that one visitor cannot use up the traps of everybody. Counted by each copy of the relay, in memory. */
 const TRAPS_PER_VISITOR = 6;
 /** For all visitors together, counted on chain. It keeps one visitor from emptying the demo account. */
@@ -49,10 +52,11 @@ class Refused extends Error {
   }
 }
 
-/** `payments` lists what the relay received in ZEC. Only the tests give their own. */
+/** `payments` lists what the relay received in ZEC, and `look` reads a reward. Only the tests give their own. */
 export function createRelay(
   env: RelayEnv,
   payments = env.ZEC_RELAY_VIEWING_KEY ? listPayments(env.ZEC_RELAY_VIEWING_KEY) : undefined,
+  look = rewardReader,
 ) {
   const chain = bscTestnet;
   const transport = fallback([
@@ -65,6 +69,7 @@ export function createRelay(
   const reserve = BigInt(env.RELAY_RESERVE_WEI || RESERVE);
   const contract = { address: MOLETRAP, abi: moletrapAbi } as const;
   const visits = new Map<string, number[]>();
+  const looks = new Map<string, number[]>();
   const opened = new Map<string, number[]>();
   const reported = new Map<string, number[]>();
 
@@ -171,13 +176,7 @@ export function createRelay(
 
   async function deliver({ trapId, leak, mask, proof }: Report, checkVisitor = () => {}) {
     const args = [BigInt(trapId), leak, mask, proof] as const;
-    const [, , , stake] = await publicClient
-      .readContract({ ...contract, functionName: 'getTrap', args: [args[0]] })
-      .catch((error: Error) => {
-        throw error.name === 'ContractFunctionExecutionError' && /revert/i.test(error.message)
-          ? new Refused(400, 'This trap does not exist.')
-          : error;
-      });
+    const [, , , stake] = await readTrap(trapId);
     // The relay pays the stake too: it stays out of traps where a wrong report would cost real sums.
     if (stake > DEMO.bond) throw new Refused(400, 'The stake of this trap is too high for this relay.');
     await checkReportRate();
@@ -223,6 +222,42 @@ export function createRelay(
     return { hash, seizedFrom: seized.length > 0 ? Number(seized[0].args.partner) : null };
   }
 
+  /** One reader for each trap: it remembers the blocks it has read. */
+  const readers = new Map<number, () => Promise<RewardState>>();
+  const looking = new Map<number, Promise<RewardState>>();
+
+  /** The money in the reward wallet of a trap, from public data only. `null` when the trap shows no wallet. */
+  async function reward(trapId: number): Promise<{ reward: RewardState | null }> {
+    let reader = readers.get(trapId);
+    if (reader === undefined) {
+      const text = (await readTrap(trapId))[6];
+      const wallet = readRewardText(
+        trapId === FUNDED_BY_HAND.trapId ? writeReward({ viewingKey: text, payment: FUNDED_BY_HAND.payment }) : text,
+      );
+      if (wallet === undefined) return { reward: null };
+      if (readers.size > 500) readers.clear();
+      readers.set(trapId, (reader = look(wallet)));
+    }
+    let answer = looking.get(trapId);
+    if (answer === undefined) looking.set(trapId, (answer = reader().finally(() => looking.delete(trapId))));
+    return answer.then(
+      (reward) => ({ reward }),
+      (error: Error) => {
+        if (error instanceof WrongReward) throw new Refused(400, error.message);
+        throw new Refused(502, 'The Zcash testnet server did not answer. Try again.');
+      },
+    );
+  }
+
+  const readTrap = (trapId: number) =>
+    publicClient
+      .readContract({ ...contract, functionName: 'getTrap', args: [BigInt(trapId)] })
+      .catch((error: Error) => {
+        throw error.name === 'ContractFunctionExecutionError' && /revert/i.test(error.message)
+          ? new Refused(400, 'This trap does not exist.')
+          : error;
+      });
+
   const actions: Record<string, (body: Record<string, unknown>, visitor: string) => Promise<object>> = {
     '/api/trap': openTrap,
     '/api/report': reportLeak,
@@ -241,9 +276,15 @@ export function createRelay(
 
   return async function handle(request: Request, visitor: string): Promise<Response> {
     try {
-      const { pathname } = new URL(request.url);
+      const { pathname, searchParams } = new URL(request.url);
       if (pathname === '/api/relay' && request.method === 'GET') {
         return json(200, { relay: wallet().account.address, contract: MOLETRAP, zcash: payments !== undefined });
+      }
+      if (pathname === '/api/reward' && request.method === 'GET') {
+        const trapId = searchParams.get('trap') ?? '';
+        if (!/^\d{1,9}$/.test(trapId)) throw new Refused(400, 'A trap number is missing.');
+        count(looks, visitor, REWARDS_PER_MINUTE, MINUTE, 'Too many tries. Wait a minute.');
+        return json(200, await reward(Number(trapId)), REWARD_CACHE);
       }
       const action = actions[pathname];
       if (action === undefined) throw new Refused(404, 'Unknown address.');
@@ -296,5 +337,8 @@ function index(value: unknown): bigint {
   return BigInt(value as number);
 }
 
-const json = (status: number, body: object) =>
-  Response.json(body, { status, headers: { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+/** The public site keeps an answer for a minute, then shows it while it asks again: a long search never makes a visitor wait twice. */
+const REWARD_CACHE = 'public, max-age=0, s-maxage=60, stale-while-revalidate=86400';
+
+const json = (status: number, body: object, cache = 'no-store') =>
+  Response.json(body, { status, headers: { 'cache-control': cache, 'referrer-policy': 'no-referrer' } });

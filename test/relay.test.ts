@@ -18,8 +18,11 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 
 import { createRelay } from '../relay/handler.ts';
 import type { ZecPayment } from '../relay/zcash.ts';
+import { WrongReward } from '../scripts/zcash/reward.ts';
 import { reportToMemo } from '../shared/memo.ts';
-import { moletrapAbi, ZCASH } from '../shared/moletrap.ts';
+import { FUNDED_BY_HAND, moletrapAbi, ZCASH } from '../shared/moletrap.ts';
+import { writeReward, type RewardState, type RewardWallet } from '../shared/reward.ts';
+import real from './zcash-coins.json' with { type: 'json' };
 
 const HANDLE = `0x${'11'.repeat(32)}`;
 const post = (path: string, body: unknown) =>
@@ -210,6 +213,72 @@ describe('relay, limits of the demo account', () => {
     const poor = await openTrap({ balance: 10n ** 15n - 1n, deadlineIn: -60 });
     assert.equal(poor.status, 503);
     assert.match(poor.error, /out of test BNB/);
+  });
+});
+
+/** A made-up network where every trap has the same public text. The Zcash side is replaced too. */
+describe('relay, reward of a trap', () => {
+  const state: RewardState = { filled: '5', left: '5', payment: 'ab'.repeat(32), block: 1, checked: { block: 2, time: '' } };
+  const wallet = { viewingKey: real.viewingKey, payment: state.payment };
+
+  async function ask(text: string, paths: string[], look: (wallet: RewardWallet) => () => Promise<RewardState>) {
+    const server = createServer(async (request, response) => {
+      let body = '';
+      for await (const part of request) body += part;
+      const result = encodeFunctionResult({
+        abi: moletrapAbi,
+        functionName: 'getTrap',
+        result: [privateKeyToAccount(generatePrivateKey()).address, 1n, 1n, 1n, 0n, 3n, text],
+      });
+      response.setHeader('content-type', 'application/json').end(JSON.stringify({ jsonrpc: '2.0', id: JSON.parse(body).id, result }));
+    });
+    await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
+    try {
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      const relay = createRelay({ BSC_TESTNET_RPC_URL: url }, undefined, look);
+      const responses = await Promise.all(paths.map((path) => relay(new Request(`http://localhost${path}`), 'visitor')));
+      return Promise.all(responses.map(async (response) => ({
+        status: response.status,
+        cache: response.headers.get('cache-control'),
+        body: (await response.json()) as { reward?: RewardState | null; error?: string },
+      })));
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  }
+
+  it('reads the wallet written in the trap, and makes one reader for a trap', async () => {
+    const made: RewardWallet[] = [];
+    const look = (wallet: RewardWallet) => (made.push(wallet), async () => state);
+    const [first] = await ask(writeReward(wallet), ['/api/reward?trap=3'], look);
+    assert.deepEqual(first.body.reward, state);
+    assert.match(first.cache!, /s-maxage=60/);
+    assert.deepEqual(made, [wallet]);
+  });
+
+  it('knows the payment of the trap that was filled by hand', async () => {
+    const made: RewardWallet[] = [];
+    await ask(real.viewingKey, [`/api/reward?trap=${FUNDED_BY_HAND.trapId}`], (wallet) => (made.push(wallet), async () => state));
+    assert.deepEqual(made, [{ viewingKey: real.viewingKey, payment: FUNDED_BY_HAND.payment }]);
+  });
+
+  it('says when a trap shows no wallet, or a wrong one, and never keeps an error', async () => {
+    const unused = () => assert.fail('nothing to look at');
+    const [empty, ...wrong] = await ask('Demo wallet', ['/api/reward?trap=3', '/api/reward', '/api/reward?trap=-1'], unused);
+    assert.deepEqual(empty.body, { reward: null });
+    for (const answer of wrong) assert.equal(answer.status, 400);
+
+    const failing = (error: Error) => () => () => Promise.reject(error);
+    const [bad] = await ask(writeReward(wallet), ['/api/reward?trap=3'], failing(new WrongReward('Nothing in this wallet.')));
+    assert.deepEqual([bad.status, bad.cache, bad.body.error], [400, 'no-store', 'Nothing in this wallet.']);
+    const [down] = await ask(writeReward(wallet), ['/api/reward?trap=3'], failing(new Error('socket')));
+    assert.equal(down.status, 502);
+  });
+
+  it('answers 30 looks a minute for a visitor', async () => {
+    const answers = await ask('Demo wallet', Array.from({ length: 31 }, () => '/api/reward?trap=3'), () => async () => state);
+    assert.deepEqual(answers.map(({ status }) => status).filter((status) => status !== 200), [429]);
   });
 });
 

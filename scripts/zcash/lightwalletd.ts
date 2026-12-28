@@ -97,6 +97,44 @@ export async function fetchTransaction(id: string) {
 /** Private payments of the newest format, in the compact blocks of the server. */
 const [TRANSACTIONS, PRIVATE_PARTS] = [7, 9];
 
+const rangeOf = (first: number, last: number) =>
+  Uint8Array.from([first, last].flatMap((height, i) => bytesField(i + 1, numberField(1, height))));
+/** The id of a transaction in a compact block, as explorers write it. */
+const idOf = (transaction: Uint8Array) => Buffer.from(field<Uint8Array>(transaction, 2)!).reverse().toString('hex');
+const transactionsOf = (block: Uint8Array) =>
+  [...fieldsOf(block)].filter(([field]) => field === TRANSACTIONS).map(([, transaction]) => transaction as Uint8Array);
+
+const BLOCKS_PER_CALL = 5_000;
+
+/**
+ * Where these nullifiers appear on chain, from a block to the last one. No nullifier is sent to the server.
+ * Undefined when there are more than `most` blocks to read.
+ */
+export async function findSpent(nullifiers: string[], first: number, most: number) {
+  return connected(async (ask) => {
+    const [tip] = await ask('GetLatestBlock', new Uint8Array());
+    const last = field<number>(tip, 1)!;
+    if (last - first > most) return undefined;
+    const spent = new Map<string, { payment: string; block: number }>();
+    const starts = Array.from({ length: Math.max(0, Math.ceil((last + 1 - first) / BLOCKS_PER_CALL)) }, (_, i) => first + i * BLOCKS_PER_CALL);
+    const work = async () => {
+      for (let start = starts.shift(); start !== undefined; start = starts.shift()) {
+        for (const block of await ask('GetBlockRange', rangeOf(start, Math.min(start + BLOCKS_PER_CALL - 1, last)))) {
+          for (const transaction of transactionsOf(block)) {
+            for (const [kind, part] of fieldsOf(transaction)) {
+              if (kind !== PRIVATE_PARTS) continue;
+              const nullifier = Buffer.from(field<Uint8Array>(part as Uint8Array, 1)!).toString('hex');
+              if (nullifiers.includes(nullifier)) spent.set(nullifier, { payment: idOf(transaction), block: field<number>(block, 2)! });
+            }
+          }
+        }
+      }
+    };
+    await Promise.all([work(), work(), work()]);
+    return { last, spent };
+  });
+}
+
 /**
  * Every transaction with private payments in the last blocks, except those that `known` accepts.
  * All of them are downloaded, so the server does not learn which ones matter to us.
@@ -105,10 +143,8 @@ export async function recentTransactions(blocks: number, known: (id: string) => 
   return connected(async (ask) => {
     const [tip] = await ask('GetLatestBlock', new Uint8Array());
     const last = field<number>(tip, 1)!;
-    const range = [last - blocks + 1, last].flatMap((height, i) => bytesField(i + 1, numberField(1, height)));
-    const ids = (await ask('GetBlockRange', Uint8Array.from(range)))
-      .flatMap((block) => [...fieldsOf(block)].filter(([field]) => field === TRANSACTIONS))
-      .map(([, transaction]) => transaction as Uint8Array)
+    const ids = (await ask('GetBlockRange', rangeOf(last - blocks + 1, last)))
+      .flatMap(transactionsOf)
       .filter((transaction) => field(transaction, PRIVATE_PARTS) !== undefined)
       .map((transaction) => field<Uint8Array>(transaction, 2)!)
       .map((bytes) => ({ bytes, id: Buffer.from(bytes).reverse().toString('hex') }))

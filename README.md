@@ -62,7 +62,7 @@ Each rule has tests that try to break it: [`test/Moletrap.test.ts`](test/Moletra
 | Encryption, random versions, comparison, bonds, burning, refunds | Real, on BSC testnet with the Zama testnet |
 | The people in the demo | The visitor plays the partners and the witness, with throwaway accounts made in the browser. One server account plays the team, pays the bonds in test BNB and relays |
 | The 24 words in the demo | Valid words, made in the browser for each trap. Their wallet is **empty** |
-| ZEC | Real, on the Zcash testnet. The demo sends a report inside a payment, with Noir Wallet and test ZEC. The funded wallet was filled by hand and is not in the demo: see [`docs/zcash.md`](docs/zcash.md) |
+| ZEC | Real, on the Zcash testnet. The demo sends a report inside a payment, with Noir Wallet and test ZEC. The site reads the money of a reward wallet live, on trap 7: it was filled by hand, then spent. See [`docs/zcash.md`](docs/zcash.md#how-the-site-reads-the-reward) |
 
 ## Limits
 
@@ -70,7 +70,7 @@ Each rule has tests that try to break it: [`test/Moletrap.test.ts`](test/Moletra
 - Two partners who trust each other can mix their versions: the result matches nobody.
 - A partner who confirms two of its numbers to someone, even to another partner, leaves 128 versions to try. That person can win the reward, and gets an honest partner's bond burned. Our relay even pays the stakes, up to its hourly limit.
 - A mole can report itself first. It keeps the reward, loses at least twice as much, and the real witness gets nothing.
-- The team chooses the 24 words. It could empty the wallet, or lock wrong words: the contract cannot check them, and nothing public proves what it gave.
+- The team chooses the 24 words. It could empty the wallet, which the site would show, or lock wrong words: the contract cannot check them, and nothing public proves what it gave.
 - The viewing key is public in the trap. It also shows the address the reward is sent to, so the witness needs a new one.
 - Only the mask opens the answer. The site keeps it in the browser: clear the browser too early, and the reward is lost.
 - The team declares the value of the reward: the contract does not check it. A partner answers for its version, even if stolen.

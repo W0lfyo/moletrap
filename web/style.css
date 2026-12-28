@@ -64,7 +64,10 @@ form p { margin: 0; }
 label { display: grid; gap: 0.2rem; font-weight: 600; }
 input { font: inherit; padding: 0.6rem 0.7rem; border: 1px solid var(--soft); border-radius: 8px; background: #fff; color: inherit; width: 100%; }
 form button { justify-self: start; }
-.result .big { font-size: 1.5rem; font-weight: 800; margin: 0 0 0.5rem; line-height: 1.25; }
+.big { font-size: 1.5rem; font-weight: 800; margin: 0 0 0.5rem; line-height: 1.25; }
+.reward { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.25rem; }
+.reward ul { margin: 0; padding-left: 1.2rem; }
+.reward p:last-child { margin: 0.5rem 0 0; }
 .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.25rem; }
 .words { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0.3rem 1rem; padding-left: 1.6rem; font-family: ui-monospace, monospace; font-size: 0.95rem; }
 .number { font-family: ui-monospace, monospace; font-size: 0.8rem; overflow-wrap: anywhere; color: var(--soft); }
