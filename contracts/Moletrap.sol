@@ -15,7 +15,7 @@ import {
 /// @title Moletrap
 /// @notice A leak trap for a secret shared with partners. Every partner posts a bond and gets its own
 ///         version of the secret. Whoever sees a leaked version can report it: the contract finds the
-///         partner it belongs to, seizes the bond, and gives the witness the 24 words of a Zcash wallet.
+///         partner it belongs to, burns the bond, and gives the witness the 24 words of a Zcash wallet.
 /// @dev What the contract keeps encrypted: the secret, every version, the 24 words, every reported leak.
 ///      What becomes public: the number of the partner behind a right report, and nothing about the others.
 contract Moletrap is ZamaBscConfig {
@@ -31,6 +31,8 @@ contract Moletrap is ZamaBscConfig {
     uint256 public constant MAX_PARTNERS = 20;
     /// @notice Bonds are never stuck longer than this after the deadline, even if a report is never settled.
     uint256 public constant SETTLEMENT_PERIOD = 7 days;
+    /// @dev Lost bonds and lost stakes go here. Whoever earned them would gain by accusing or guessing.
+    address private constant BURNED = address(0xdEaD);
 
     enum BondStatus {
         Missing,
@@ -69,7 +71,8 @@ contract Moletrap is ZamaBscConfig {
 
     Trap[] private _traps;
     Report[] private _reports;
-    mapping(bytes32 maskHandle => bool) private _usedMasks;
+    /// @dev Report number plus one, so that zero means "never used".
+    mapping(bytes32 maskHandle => uint256) private _reportOfMask;
 
     /// @notice BNB that an account can withdraw.
     mapping(address account => uint256) public credits;
@@ -177,8 +180,9 @@ contract Moletrap is ZamaBscConfig {
         // Without a proof, the library accepts any value the sender may already use.
         if (inputProof.length == 0) revert ProofRequired();
         bytes32 maskHandle = externalEuint256.unwrap(maskInput);
-        if (_usedMasks[maskHandle]) revert MaskAlreadyUsed();
-        _usedMasks[maskHandle] = true;
+        if (_reportOfMask[maskHandle] != 0) revert MaskAlreadyUsed();
+        reportId = _reports.length;
+        _reportOfMask[maskHandle] = reportId + 1;
 
         euint8 leaker = _findLeaker(trap, FHE.fromExternal(leakInput, inputProof));
         euint256 maskedAnswer = _answer(trap, leaker, FHE.fromExternal(maskInput, inputProof));
@@ -188,15 +192,15 @@ contract Moletrap is ZamaBscConfig {
         FHE.allowThis(maskedAnswer);
         FHE.makePubliclyDecryptable(maskedAnswer);
 
-        reportId = _reports.length;
         _reports.push(Report(trapId, msg.sender, false, leaker, maskedAnswer));
         trap.openReports++;
         emit LeakReported(trapId, reportId, msg.sender);
     }
 
     /// @notice Writes the result of a report on chain. Anyone can call it with the proof signed by Zama.
-    /// @dev Right report: the bond goes to the team and the stake goes back to the relay.
-    ///      Wrong report: the stake is burned. If the team earned it, the team could guess for free.
+    /// @dev Right report: the bond is burned and the stake goes back to the relay.
+    ///      Wrong report: the stake is burned.
+    ///      The team never earns either. Otherwise it would gain by accusing a partner that leaked nothing.
     /// @param leaker Partner number, or 0 if the leak belongs to nobody.
     function settle(uint256 reportId, uint8 leaker, bytes calldata decryptionProof) external {
         if (reportId >= _reports.length) revert UnknownReport();
@@ -213,7 +217,7 @@ contract Moletrap is ZamaBscConfig {
         emit ReportSettled(report.trapId, reportId, leaker);
 
         if (leaker == 0) {
-            _send(address(0xdEaD), trap.stake);
+            _send(BURNED, trap.stake);
             return;
         }
         credits[report.relay] += trap.stake;
@@ -221,8 +225,8 @@ contract Moletrap is ZamaBscConfig {
         Partner storage entry = trap.partners[leaker - 1];
         if (entry.status == BondStatus.Posted) {
             entry.status = BondStatus.Seized;
-            credits[trap.team] += trap.bond;
             emit BondSeized(report.trapId, leaker, trap.bond);
+            _send(BURNED, trap.bond);
         }
     }
 
@@ -249,10 +253,19 @@ contract Moletrap is ZamaBscConfig {
         _send(msg.sender, amount);
     }
 
-    /// @notice The stake of a report. A guess is right once in `VERSIONS / partners` tries, and wins at
-    ///         most a bond and a reward: guessing costs `GUESS_MARGIN` times more than that on average.
+    /// @notice The stake of a report. A blind guess is right once in `VERSIONS / partners` tries: on average
+    ///         it costs `GUESS_MARGIN` times the bond and the reward together, and wins the reward only.
+    /// @dev Someone who already knows two of the three numbers has 128 tries left, and pays much less.
     function guessPrice(uint256 partners, uint256 bond, uint256 rewardValue) public pure returns (uint128) {
         return uint128((GUESS_MARGIN * partners * (bond + rewardValue)) / VERSIONS + 1);
+    }
+
+    /// @notice The report made with this mask, so a witness who closed the page can still read the answer.
+    /// @param maskHandle The encrypted mask, as sent to `reportLeak`.
+    function reportOf(bytes32 maskHandle) external view returns (uint256 reportId) {
+        reportId = _reportOfMask[maskHandle];
+        if (reportId == 0) revert UnknownReport();
+        reportId--;
     }
 
     function trapCount() external view returns (uint256) {

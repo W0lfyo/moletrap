@@ -14,6 +14,7 @@ export const moletrapAbi = parseAbi([
   'function refundBond(uint256 trapId, uint256 partner)',
   'function withdraw()',
   'function trapCount() view returns (uint256)',
+  'function reportOf(bytes32 maskHandle) view returns (uint256 reportId)',
   'function getTrap(uint256 trapId) view returns (address team, uint256 deadline, uint256 bond, uint256 stake, uint256 openReports, uint256 partners, string rewardWallet)',
   'function getPartner(uint256 trapId, uint256 partner) view returns (address account, address payer, uint8 status, bytes32 version)',
   'function getReport(uint256 reportId) view returns (uint256 trapId, address relay, bool settled, bytes32 leaker, bytes32 maskedAnswer)',

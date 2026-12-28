@@ -12,6 +12,7 @@ const REWARD_VALUE = parseEther('0.5');
 const DAY = 24 * 60 * 60;
 const [MISSING, POSTED, SEIZED, REFUNDED] = [0, 1, 2, 3];
 const NOBODY = 0;
+const BURNED = '0x000000000000000000000000000000000000dEaD';
 
 describe('Moletrap', async () => {
   const { fhevm, networkHelpers, viem } = await network.create();
@@ -20,6 +21,7 @@ describe('Moletrap', async () => {
   const accounts = partners.map((partner) => partner.account.address);
   const publicClient = await viem.getPublicClient();
   type Wallet = typeof team;
+  const burned = () => publicClient.getBalance({ address: BURNED });
 
   const encryptFor = async (contractAddress: Hex, sender: Wallet, plan: bigint, secret: bigint) => {
     const { encryptedValues, inputProof } = await fhevm.client.encryptValues({
@@ -92,6 +94,7 @@ describe('Moletrap', async () => {
   it('runs the whole story: bonds, leak, report, bond seized, 24 words to the witness', async () => {
     const open = await openTrap();
     const leak = await readVersion(open, 2);
+    const before = await burned();
 
     const result = await report(open, leak);
     assert.equal(result.leaker, 2);
@@ -99,7 +102,8 @@ describe('Moletrap', async () => {
 
     await settle(open, result);
     assert.equal(await statusOf(open, 2), SEIZED);
-    assert.equal(await open.contract.read.credits([team.account.address]), BOND);
+    assert.equal((await burned()) - before, BOND);
+    assert.equal(await open.contract.read.credits([team.account.address]), 0n);
     assert.equal(await open.contract.read.credits([relay.account.address]), open.stake);
 
     await networkHelpers.time.increaseTo(open.deadline + 1n);
@@ -107,7 +111,7 @@ describe('Moletrap', async () => {
     await open.contract.write.refundBond([open.trapId, 3n]);
     await assert.rejects(open.contract.write.refundBond([open.trapId, 2n]), /BondNotPending/);
 
-    for (const [wallet, amount] of [[team, BOND], [ann, BOND], [cleo, BOND], [relay, open.stake]] as const) {
+    for (const [wallet, amount] of [[ann, BOND], [cleo, BOND], [relay, open.stake]] as const) {
       await viem.assertions.balancesHaveChanged(
         open.contract.write.withdraw({ account: wallet.account }),
         [{ address: open.contract.address, amount: -amount }],
@@ -159,15 +163,25 @@ describe('Moletrap', async () => {
 
     it('burns the stake of a wrong report, and keeps every bond in place', async () => {
       const open = await openTrap();
-      const burned = '0x000000000000000000000000000000000000dEaD';
-      const before = await publicClient.getBalance({ address: burned });
+      const before = await burned();
       const result = await report(open, packPlan(PLAN) + 200n);
       assert.equal(result.leaker, NOBODY);
       assert.equal(result.words, undefined);
       await settle(open, result);
-      assert.equal((await publicClient.getBalance({ address: burned })) - before, open.stake);
+      assert.equal((await burned()) - before, open.stake);
       assert.equal(await open.contract.read.credits([team.account.address]), 0n);
       for (const partner of [1, 2, 3]) assert.equal(await statusOf(open, partner), POSTED);
+    });
+
+    it('gives the team nothing for accusing an honest partner', async () => {
+      const open = await openTrap();
+      // Bob confirmed his price and his opening to the team, which tried the 128 supplies left. This is the right one.
+      const lastTry = await readVersion(open, 2);
+      const before = await burned();
+      await settle(open, await report(open, lastTry));
+      assert.equal(await statusOf(open, 2), SEIZED);
+      assert.equal(await open.contract.read.credits([team.account.address]), 0n);
+      assert.equal((await burned()) - before, BOND);
     });
 
     it('refuses a report without the exact stake', async () => {
@@ -192,8 +206,21 @@ describe('Moletrap', async () => {
 
       for (const result of [third, second, first]) await settle(open, result);
       assert.deepEqual(await Promise.all([1, 2, 3].map((p) => statusOf(open, p))), [SEIZED, POSTED, SEIZED]);
-      assert.equal(await open.contract.read.credits([team.account.address]), 2n * BOND);
+      assert.equal(await open.contract.read.credits([team.account.address]), 0n);
       assert.equal(await open.contract.read.credits([relay.account.address]), 3n * open.stake);
+    });
+
+    it('lets a witness find its report again after closing the page', async () => {
+      const open = await openTrap();
+      const mask = newMask();
+      const input = await encryptFor(open.contract.address, relay, await readVersion(open, 1), mask);
+      await assert.rejects(open.contract.read.reportOf([input[1]]), /UnknownReport/);
+      await report(open, 1n);
+      const { reportId } = await send(open, input);
+      assert.equal(await open.contract.read.reportOf([input[1]]), reportId);
+      const [, , , , maskedAnswer] = await open.contract.read.getReport([reportId]);
+      const published = await fhevm.helpers.decryptPublicUint256({ euint256: maskedAnswer as Hex });
+      assert.equal(rewardToWords(published ^ mask), open.words);
     });
 
     it('does not let a wrong report use up the reward', async () => {
