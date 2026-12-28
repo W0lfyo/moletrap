@@ -1,26 +1,16 @@
 // Two things about a Zcash wallet, without any wallet software:
 // - which viewing key its 24 words give;
-// - what a viewing key shows of a payment: the amount, and who receives it.
+// - what a viewing key shows of a payment: sent (amount, receiver) or received (amount, message).
 // Written from the Zcash protocol specification, ZIP 32 and ZIP 316. `test/zcash.test.ts` checks it with official values.
 import { chacha20poly1305 } from '@noble/ciphers/chacha.js';
-import { weierstrass } from '@noble/curves/abstract/weierstrass.js';
 import { blake2b } from '@noble/hashes/blake2.js';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
 import { bech32m } from '@scure/base';
 import { mnemonicToSeedSync } from '@scure/bip39';
 import { bytesToHex, bytesToNumberLE, concatBytes, numberToBytesLE } from '@noble/curves/utils.js';
 
-/** The curve of private Zcash payments: y² = x³ + 5. */
-const P = 0x40000000000000000000000000000000224698fc094cf91b992d30ed00000001n;
-const Pallas = weierstrass({
-  p: P,
-  n: 0x40000000000000000000000000000000224698fc0994a8dd8c46eb2100000001n,
-  h: 1n,
-  a: 0n,
-  b: 5n,
-  Gx: P - 1n,
-  Gy: 2n,
-});
+import { bitsOf, bitsOfBytes, commit, hashToPoint, Pallas, type Point } from './sinsemilla.ts';
+
 const { Fp, Fn } = Pallas;
 const hash = (size: number, personalization: string | Uint8Array, ...parts: Uint8Array[]) =>
   blake2b(concatBytes(...parts), {
@@ -101,15 +91,10 @@ const ACTION = 820;
  */
 export function paymentsIn(transaction: Uint8Array, key: ViewingKey): Payment[] {
   if (key.ak === undefined) throw new Error('A full viewing key is needed.');
-  const empty = transaction.slice(HEADER, HEADER + 5);
-  if (empty.some((count) => count !== 0)) throw new Error('This transaction has public or older parts: not supported.');
-  const actions = transaction[HEADER + 5];
   const outgoing = expand(key.rivk, byte(0x82), key.ak, key.nk).slice(32);
 
   const payments: Payment[] = [];
-  for (let i = 0; i < actions; i++) {
-    const start = HEADER + 6 + i * ACTION;
-    const part = (from: number, to: number) => transaction.slice(start + from, start + to);
+  for (const part of actionsOf(transaction)) {
     const [commitment, note, ephemeral] = [part(0, 32), part(96, 128), part(128, 160)];
     const cipherKey = hash(32, 'Zcash_Orchardock', outgoing, commitment, note, ephemeral);
     const recovered = open(cipherKey, part(740, 820));
@@ -126,6 +111,57 @@ export function paymentsIn(transaction: Uint8Array, key: ViewingKey): Payment[] 
   return payments;
 }
 
+/** The private parts of a transaction, each as a function that cuts bytes out of it. */
+function actionsOf(transaction: Uint8Array) {
+  const empty = transaction.slice(HEADER, HEADER + 5);
+  if (empty.some((count) => count !== 0)) throw new Error('This transaction has public or older parts: not supported.');
+  return Array.from({ length: transaction[HEADER + 5] }, (_, i) => {
+    const start = HEADER + 6 + i * ACTION;
+    return (from: number, to: number) => transaction.slice(start + from, start + to);
+  });
+}
+
+/** The key that opens what a wallet receives. It cannot spend, and does not show what the wallet sends. */
+export function incomingKey({ ak, nk, rivk }: ViewingKey): bigint {
+  if (ak === undefined) throw new Error('A full viewing key is needed.');
+  const bits = [ak, nk].flatMap((part) => bitsOf(bytesToNumberLE(part), 255));
+  return commit('z.cash:Orchard-CommitIvk', bits, bytesToNumberLE(rivk)).toAffine().x;
+}
+
+export type Received = {
+  /** In hundred-millionths of a ZEC. */
+  amount: bigint;
+  /** The 512 bytes that only the receiver can read. */
+  memo: Uint8Array;
+};
+
+/** The payments that a wallet received in a transaction. */
+export function receivedIn(transaction: Uint8Array, key: bigint): Received[] {
+  return actionsOf(transaction)
+    .map((part) => openNote({ nullifier: part(32, 64), commitment: part(96, 128), ephemeral: part(128, 160), sealed: part(160, 740) }, key))
+    .filter((note) => note !== undefined);
+}
+
+type SealedNote = { nullifier: Uint8Array; commitment: Uint8Array; ephemeral: Uint8Array; sealed: Uint8Array };
+
+/** Opens a payment as its receiver. The sender could write any amount: only the one in the commitment is real. */
+export function openNote({ nullifier, commitment, ephemeral, sealed }: SealedNote, key: bigint): Received | undefined {
+  const shared = pointFrom(ephemeral).multiply(key);
+  const plain = open(hash(32, 'Zcash_OrchardKDF', pointBytes(shared), ephemeral), sealed);
+  if (plain === undefined) return undefined;
+  const [kind, amount, seed] = [plain[0], plain.slice(12, 20), plain.slice(20, 52)];
+  const base = hashToPoint('z.cash:Orchard-gd', plain.slice(1, 12));
+  const [g, pk] = [pointBytes(base), pointBytes(base.multiply(key))];
+  const psi = Fp.create(bytesToNumberLE(expand(seed, byte(9), nullifier)));
+  // Payments of kind 3, the newest, tie the random number to the whole payment (ZIP 2005).
+  const source = kind === 3 ? [byte(11), g, pk, amount, nullifier, numberToBytesLE(psi, 32)] : [byte(5), nullifier];
+  const random = Fn.create(bytesToNumberLE(expand(seed, ...source)));
+  const bits = [...bitsOfBytes(concatBytes(g, pk, amount)), ...bitsOf(bytesToNumberLE(nullifier), 255), ...bitsOf(psi, 255)];
+  const { x } = commit('z.cash:Orchard-NoteCommit', bits, random).toAffine();
+  if (x !== bytesToNumberLE(commitment)) return undefined;
+  return { amount: bytesToNumberLE(amount), memo: plain.slice(52) };
+}
+
 function open(key: Uint8Array, sealed: Uint8Array): Uint8Array | undefined {
   try {
     return chacha20poly1305(key, new Uint8Array(12)).decrypt(sealed);
@@ -135,7 +171,6 @@ function open(key: Uint8Array, sealed: Uint8Array): Uint8Array | undefined {
 }
 
 // A Pallas point is written as x, with the parity of y in the last bit.
-type Point = InstanceType<typeof Pallas>;
 function pointFrom(bytes: Uint8Array): Point {
   const value = bytesToNumberLE(bytes);
   const x = value & ((1n << 255n) - 1n);

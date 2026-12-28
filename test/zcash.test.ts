@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { bytesToHex, hexToBytes } from '@noble/curves/utils.js';
+import { bytesToHex, bytesToNumberLE, hexToBytes } from '@noble/curves/utils.js';
 
-import { parseViewingKey, sameKey, viewingKeyOfSeed } from '../scripts/zcash/orchard.ts';
+import { incomingKey, openNote, parseViewingKey, sameKey, viewingKeyOfSeed } from '../scripts/zcash/orchard.ts';
+import official from './zcash-notes.json' with { type: 'json' };
 
 /** From zcash-test-vectors (unified_full_viewing_keys.json), accounts 0 and 1 of the seed 00 01 02 … 1f, real coins. */
 const SEED = Uint8Array.from({ length: 32 }, (_, i) => i);
@@ -35,6 +36,36 @@ describe('Zcash viewing keys, with the official test values', () => {
       assert.deepEqual(found.rivk, hexToBytes(key.slice(128)));
       assert.ok(sameKey(found, parseViewingKey(text)));
       assert.ok(!sameKey(viewingKeyOfSeed(SEED, account + 1, 133), parseViewingKey(text)));
+    }
+  });
+});
+
+describe('Zcash payments received, with the official test values', () => {
+  it('finds the key that opens what a wallet receives', () => {
+    for (const { ak, nk, rivk, ivk } of official.keys) {
+      const key = incomingKey({ ak: hexToBytes(ak), nk: hexToBytes(nk), rivk: hexToBytes(rivk) });
+      // The official value starts with another key of 32 bytes.
+      assert.equal(key, bytesToNumberLE(hexToBytes(ivk.slice(-64))));
+    }
+  });
+
+  it('opens a payment, and refuses one whose amount or receiver is false', () => {
+    for (const { key, amount, memo, ...parts } of official.notes) {
+      const { nullifier, commitment, ephemeral, sealed } = parts;
+      const note = {
+        nullifier: hexToBytes(nullifier),
+        commitment: hexToBytes(commitment),
+        ephemeral: hexToBytes(ephemeral),
+        sealed: hexToBytes(sealed),
+      };
+      const reader = bytesToNumberLE(hexToBytes(key));
+      const opened = openNote(note, reader);
+      assert.equal(opened?.amount, BigInt(amount));
+      assert.equal(bytesToHex(opened!.memo), memo);
+      // The commitment is what the network checks: an amount that does not match it is a lie.
+      const lie = note.commitment.map((value, i) => (i === 0 ? value ^ 1 : value));
+      assert.equal(openNote({ ...note, commitment: lie }, reader), undefined);
+      assert.equal(openNote(note, reader + 1n), undefined);
     }
   });
 });

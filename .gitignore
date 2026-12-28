@@ -44,3 +44,6 @@ desktop.ini
 web/check/
 
 .vercel/
+
+# The witness side of zec-report.ts
+zec-report.local.json
