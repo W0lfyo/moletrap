@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import { network } from 'hardhat';
 import type { Hex } from 'viem';
 
-import { randomUint256, randomUint32 } from './random.ts';
+import { randomUint256, randomUint32 } from '../random.ts';
 
 describe('DirectWitnessDrop (option A)', async () => {
   const { fhevm, viem } = await network.create();

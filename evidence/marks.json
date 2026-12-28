@@ -1,0 +1,61 @@
+{
+  "date": "2026-12-28T01:19:25.864Z",
+  "chainId": 97,
+  "deploy": {
+    "hash": "0x86ff149d36c0f0647abb3de9b7f026bcc3917069ca72ba604975204c003d158e",
+    "gas": 1141757,
+    "costInTestBnb": "0.0001141757",
+    "confirmationSeconds": 1.5
+  },
+  "contract": "0x63BF831C11f7E87E97C679756059519B7DC299bB",
+  "draw": {
+    "hash": "0x2409be8baadf410697bb3eac732d7a827fcea7a51d041cb24bda6e4028ffc433",
+    "gas": 649094,
+    "costInTestBnb": "0.0000649094",
+    "confirmationSeconds": 1.6
+  },
+  "marksReadByPartners": [
+    [
+      33,
+      124,
+      88
+    ],
+    [
+      123,
+      96,
+      94
+    ],
+    [
+      32,
+      14,
+      71
+    ]
+  ],
+  "teamReadsVersion": "refused: User 0x9781a80Ea5A14134c27c4f2907A428E8F3540d4c is not authorized to decrypt handle 0x9d17a1d22ae0283e71624dc7e635493c92273f90beff00000000000000610600!",
+  "unknownVersionAccuse": {
+    "hash": "0x596dbc27dd4cab4869f296c85b690c5ad4d3286547cc3cca313a4ddba5013e23",
+    "gas": 491054,
+    "costInTestBnb": "0.0000491054",
+    "confirmationSeconds": 1.5
+  },
+  "unknownVersionReveal": {
+    "hash": "0x2f5d139851b9bc656ef0b7de2136ff47711ef79db647675e5a9e6854b673c0b7",
+    "gas": 383772,
+    "costInTestBnb": "0.0000383772",
+    "confirmationSeconds": 0.6
+  },
+  "unknownVersionResult": "nobody",
+  "versionOfPartner2Accuse": {
+    "hash": "0x5249593f067a640adfa77781a6b2e4075da57de8602e29e76374a372ea3a5472",
+    "gas": 473954,
+    "costInTestBnb": "0.0000473954",
+    "confirmationSeconds": 1.5
+  },
+  "versionOfPartner2Reveal": {
+    "hash": "0x1289a3a14e655f1e9fe198d400793bc5a1f8d08ede762402bd523c93e249c581",
+    "gas": 403672,
+    "costInTestBnb": "0.0000403672",
+    "confirmationSeconds": 1.5
+  },
+  "versionOfPartner2Result": "partner 2"
+}

@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { bscTestnet as zamaBscTestnet, sepolia as zamaSepolia } from '@fhevm/sdk/chains';
 import { createFhevmClient, setFhevmRuntimeConfig } from '@fhevm/sdk/viem';
 import { network } from 'hardhat';
-import { createPublicClient, formatEther, http, type Address, type Hex, type WalletClient } from 'viem';
+import { createPublicClient, formatEther, http, type Address, type Hex, type LocalAccount, type WalletClient } from 'viem';
 import { bscTestnet, sepolia } from 'viem/chains';
 
 const { viem } = await network.create({ network: 'bscTestnet' });
@@ -57,14 +57,19 @@ export async function encrypt(contractAddress: Address, userAddress: Address, ui
 }
 
 /** Decrypts a value as its reader, with a permit signed by that reader. */
-export async function decryptAs(reader: WalletClient, contractAddress: Address, handle: Hex): Promise<bigint> {
-  if (reader.account === undefined) throw new Error('The wallet has no account.');
+export async function decryptAs(
+  reader: WalletClient | LocalAccount,
+  contractAddress: Address,
+  handle: Hex,
+): Promise<bigint> {
+  const signerAddress = 'address' in reader ? reader.address : reader.account?.address;
+  if (signerAddress === undefined) throw new Error('The wallet has no account.');
   const transportKeyPair = await fhevm.generateTransportKeyPair();
   const signedPermit = await fhevm.signLegacyDecryptionPermit({
     contractAddresses: [contractAddress],
     startTimestamp: Math.floor(Date.now() / 1000) - 60,
     durationSeconds: 24 * 60 * 60,
-    signerAddress: reader.account.address,
+    signerAddress,
     signer: reader,
     transportKeyPair,
   });
@@ -75,6 +80,17 @@ export async function decryptAs(reader: WalletClient, contractAddress: Address, 
     signedPermit,
   });
   return BigInt(clear.value as bigint);
+}
+
+/** Runs a script and stops at the first error: the Zama workers would keep the process alive. */
+export async function run(name: string, script: () => Promise<void>): Promise<never> {
+  try {
+    await script();
+  } catch (error) {
+    console.error(`FAILED: ${String(error).slice(0, 600)}`);
+    process.exit(1);
+  }
+  return saveReport(name);
 }
 
 /** Writes the evidence, then exits: the Zama workers would keep the process alive. */

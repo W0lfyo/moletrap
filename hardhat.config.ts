@@ -19,6 +19,8 @@ export default defineConfig({
       chainType: 'l1',
       chainId: 97,
       url: configVariable('BSC_TESTNET_RPC_URL'),
+      // Price cap: one automatic price was ten times the usual one.
+      gasPrice: 100_000_000n,
       accounts: [
         configVariable('TEAM_PRIVATE_KEY'),
         configVariable('WITNESS_PRIVATE_KEY'),
