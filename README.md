@@ -23,6 +23,8 @@ BNB Chain holds the bonds and decides. Zama keeps the versions, the report and t
 | The whole flow, 12 transactions | [`evidence/full-flow.json`](evidence/full-flow.json) |
 | The right report | [`0xdb32…f54a`](https://testnet.bscscan.com/tx/0xdb32cc4f67ded57a10acd21e2ab6df658cae60a2855ee20879a42efd9752f54a) |
 | The bond seized | [`0x5bb7…0f75`](https://testnet.bscscan.com/tx/0x5bb769e683382b326fe5cdaa4de5d31cdb642da0eb9577adadda9d0f63f50f75) |
+| The same flow with a funded Zcash wallet as the reward | [`evidence/funded-run.json`](evidence/funded-run.json) |
+| 0.005 test ZEC paid from that wallet afterwards | [`9d12b342…afcf91`](https://bonsai-testnet.zecblock.com/tx/9d12b3425c4ee7508d8b6d3a515cff495c2a64646e18c6ec89c816a1b4afcf91), [how to read it](docs/risk-tests.md#4-a-funded-zcash-wallet-as-the-reward) |
 | 24 words that restore a Zcash wallet and spend from it | [`docs/risk-tests.md`](docs/risk-tests.md#2-a-zcash-wallet-restored-from-24-words) |
 | Tests | `npm ci --ignore-scripts && npm test` |
 
@@ -58,7 +60,7 @@ Each rule has tests that try to break it: [`test/Moletrap.test.ts`](test/Moletra
 | The partners and the leak in the demo | Played by the visitor. The browser creates three throwaway partner accounts |
 | The team, the bonds and the relay in the demo | One server account, with test BNB |
 | The 24 words in the demo | Valid words, made in the browser for each trap. Their wallet is **empty** |
-| A funded Zcash wallet | Restored from its 24 words and spent on the Zcash testnet, in a separate test |
+| A funded Zcash wallet | Real, on the Zcash testnet, but by hand and not in the demo. The contract returned the 24 words of a wallet that holds test ZEC, then we paid from it. Restoring a wallet from its words was a separate test |
 
 ## Limits
 
