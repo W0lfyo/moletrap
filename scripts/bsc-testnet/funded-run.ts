@@ -12,6 +12,9 @@ if (!stdin.isTTY) {
   process.exit(1);
 }
 
+/** Keys received and not used yet, when several words are pasted at once. */
+let pending = '';
+
 /** Reads a line. With `hidden`, each letter shows as a star. */
 function ask(question: string, hidden: boolean): Promise<string> {
   if (!hidden) {
@@ -23,7 +26,10 @@ function ask(question: string, hidden: boolean): Promise<string> {
     stdout.write(question);
     stdin.setRawMode(true).resume().setEncoding('utf8');
     const read = (keys: string) => {
-      for (const key of keys) {
+      pending += keys;
+      while (pending !== '') {
+        const key = pending[0];
+        pending = pending.slice(1);
         if (key === '\u0003') process.exit(1);
         if (key === '\r' || key === '\n' || key === ' ') {
           if (typed === '') continue;
@@ -41,6 +47,7 @@ function ask(question: string, hidden: boolean): Promise<string> {
       }
     };
     stdin.on('data', read);
+    read('');
   });
 }
 
