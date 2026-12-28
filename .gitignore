@@ -33,9 +33,6 @@ fhevmTemp/
 typechain-types/
 *.tsbuildinfo
 
-# The mask of the witness opens the 24 words: published only once the wallet is empty
-witness-mask.txt
-
 # Editors and OS
 .DS_Store
 Thumbs.db

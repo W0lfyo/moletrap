@@ -15,7 +15,7 @@ import {
 import { nonceManager, privateKeyToAccount } from 'viem/accounts';
 import { bscTestnet } from 'viem/chains';
 
-import { DEMO, MOLETRAP, moletrapAbi } from '../shared/moletrap.ts';
+import { DEMO, MOLETRAP, moletrapAbi, REPORT_COUNT_SLOT } from '../shared/moletrap.ts';
 
 /** The usual price is 0.1 gwei. Above ten times that, the relay waits rather than empty its account. */
 const MAX_GAS_PRICE = 1_000_000_000n;
@@ -28,6 +28,9 @@ const REQUESTS_PER_MINUTE = 12;
 const TRAPS_PER_VISITOR = 6;
 /** For all visitors together, counted on chain. It keeps one visitor from emptying the demo account. */
 const TRAPS_PER_HOUR = 30n;
+/** The relay pays the gas and the stake of every report, even a wrong one: same two limits. */
+const REPORTS_PER_VISITOR = 15;
+const REPORTS_PER_HOUR = 60n;
 
 export type RelayEnv = { RELAY_PRIVATE_KEY?: string; BSC_TESTNET_RPC_URL?: string; RELAY_RESERVE_WEI?: string };
 
@@ -52,6 +55,7 @@ export function createRelay(env: RelayEnv) {
   const contract = { address: MOLETRAP, abi: moletrapAbi } as const;
   const visits = new Map<string, number[]>();
   const opened = new Map<string, number[]>();
+  const reported = new Map<string, number[]>();
 
   function wallet() {
     if (account === undefined) throw new Refused(503, 'This relay has no account.');
@@ -128,7 +132,25 @@ export function createRelay(env: RelayEnv) {
     }
   }
 
-  async function reportLeak(body: Record<string, unknown>) {
+  /** A report is sent before its trap closes, and a demo trap lasts an hour. So if the trap of the 60th last report
+   *  is still open, 60 reports were sent in an hour. */
+  async function checkReportRate() {
+    const slot = await publicClient.getStorageAt({ address: MOLETRAP, slot: REPORT_COUNT_SLOT });
+    const count = BigInt(slot ?? 0);
+    if (count < REPORTS_PER_HOUR) return;
+    const [trapId] = await publicClient.readContract({
+      ...contract,
+      functionName: 'getReport',
+      args: [count - REPORTS_PER_HOUR],
+    });
+    const [, deadline] = await publicClient.readContract({ ...contract, functionName: 'getTrap', args: [trapId] });
+    const now = BigInt(Math.floor(Date.now() / 1000));
+    if (deadline > now && deadline <= now + BigInt(DEMO.secondsOpen)) {
+      throw new Refused(503, 'Too many reports this hour. Try later: the recorded run below shows everything.');
+    }
+  }
+
+  async function reportLeak(body: Record<string, unknown>, visitor: string) {
     const args = [index(body.trapId), handle(body.leak), handle(body.mask), bytes(body.proof)] as const;
     const [, , , stake] = await publicClient
       .readContract({ ...contract, functionName: 'getTrap', args: [args[0]] })
@@ -139,6 +161,8 @@ export function createRelay(env: RelayEnv) {
       });
     // The relay pays the stake too: it stays out of traps where a wrong report would cost real sums.
     if (stake > DEMO.bond) throw new Refused(400, 'The stake of this trap is too high for this relay.');
+    await checkReportRate();
+    count(reported, visitor, REPORTS_PER_VISITOR, 60 * MINUTE, 'You sent many reports this hour. Try later: the recorded run below shows everything.');
     const hash = await send({ functionName: 'reportLeak', args, value: stake });
     const [event] = parseEventLogs({ abi: moletrapAbi, eventName: 'LeakReported', logs: (await confirm(hash)).logs });
     return { reportId: Number(event.args.reportId), hash };

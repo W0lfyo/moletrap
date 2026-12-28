@@ -4,6 +4,7 @@ import { describe, it } from 'node:test';
 import { network } from 'hardhat';
 import { parseEther, type Hex } from 'viem';
 
+import { REPORT_COUNT_SLOT } from '../shared/moletrap.ts';
 import { newMask, newWords, packPlan, rewardToWords, unpackPlan, wordsToReward } from '../shared/secret.ts';
 
 const PLAN = { price: 42_000, opening: 30_000_000, supply: 1_000_000 };
@@ -208,6 +209,15 @@ describe('Moletrap', async () => {
       assert.deepEqual(await Promise.all([1, 2, 3].map((p) => statusOf(open, p))), [SEIZED, POSTED, SEIZED]);
       assert.equal(await open.contract.read.credits([team.account.address]), 0n);
       assert.equal(await open.contract.read.credits([relay.account.address]), 3n * open.stake);
+    });
+
+    it('stores its number of reports where the relay reads it', async () => {
+      const open = await openTrap();
+      const stored = () => publicClient.getStorageAt({ address: open.contract.address, slot: REPORT_COUNT_SLOT });
+      assert.equal(BigInt((await stored())!), 0n);
+      await report(open, 1n);
+      await report(open, 2n);
+      assert.equal(BigInt((await stored())!), 2n);
     });
 
     it('lets a witness find its report again after closing the page', async () => {

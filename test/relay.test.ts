@@ -73,17 +73,27 @@ describe('relay, limits of the demo account', () => {
     proof: '0x01',
   };
 
-  async function openTrap(network: { balance: bigint; deadlineIn: number }, visitors = ['visitor']) {
+  const report = { trapId: 39, leak: HANDLE, mask: HANDLE, proof: '0x01' };
+  type Network = { balance: bigint; deadlineIn: number };
+  const openTrap = (network: Network, visitors?: string[]) => ask('/api/trap', trap, network, visitors);
+  const sendReport = (network: Network, visitors?: string[]) => ask('/api/report', report, network, visitors);
+
+  async function ask(path: string, body: object, network: Network, visitors = ['visitor'], between = () => {}) {
     const asked: bigint[] = [];
     const answer = (method: string, params: [{ data: Hex }]) => {
       if (method === 'eth_getBalance') return `0x${network.balance.toString(16)}`;
       if (method === 'eth_gasPrice') return '0x5f5e100';
+      if (method === 'eth_getStorageAt') return `0x${(100).toString(16).padStart(64, '0')}`;
       if (method !== 'eth_call') return undefined;
       const call = decodeFunctionData({ abi: moletrapAbi, data: params[0].data });
       if (call.functionName === 'trapCount') {
         return encodeFunctionResult({ abi: moletrapAbi, functionName: 'trapCount', result: 40n });
       }
       asked.push(call.args![0] as bigint);
+      if (call.functionName === 'getReport') {
+        const result = [7n, team, true, HANDLE as Hex, HANDLE as Hex] as const;
+        return encodeFunctionResult({ abi: moletrapAbi, functionName: 'getReport', result });
+      }
       const deadline = BigInt(Math.floor(Date.now() / 1000) + network.deadlineIn);
       return encodeFunctionResult({
         abi: moletrapAbi,
@@ -104,7 +114,10 @@ describe('relay, limits of the demo account', () => {
       const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
       const relay = createRelay({ RELAY_PRIVATE_KEY: key, BSC_TESTNET_RPC_URL: url });
       let response!: Response;
-      for (const visitor of visitors) response = await relay(post('/api/trap', trap), visitor);
+      for (const visitor of visitors) {
+        response = await relay(post(path, body), visitor);
+        between();
+      }
       return { status: response.status, error: ((await response.json()) as { error: string }).error, asked };
     } finally {
       server.closeAllConnections();
@@ -131,6 +144,33 @@ describe('relay, limits of the demo account', () => {
     assert.equal(seventh.status, 429);
     assert.match(seventh.error, /You opened many traps/);
     assert.equal((await openTrap(network, [...greedy, 'calm'])).status, 400);
+  });
+
+  it('stops at 60 reports an hour, and starts again when the trap of the 60th last one is closed', async () => {
+    const busy = await sendReport({ balance: 10n ** 18n, deadlineIn: 60 });
+    // The trap of this report, the 60th last report of 100, then its trap.
+    assert.deepEqual(busy.asked, [39n, 40n, 7n]);
+    assert.equal(busy.status, 503);
+    assert.match(busy.error, /Too many reports this hour/);
+
+    // Closed, or not a demo trap: a trap that stays open for days must not block the relay.
+    for (const deadlineIn of [-60, 86_400]) {
+      const calm = await sendReport({ balance: 10n ** 18n, deadlineIn });
+      assert.equal(calm.status, 400);
+      assert.match(calm.error, /The contract refuses this/);
+    }
+  });
+
+  it('sends 15 reports an hour for a visitor, without blocking the others', async (test) => {
+    // Only the clock moves, so that the limit of 12 requests a minute stays out of the way.
+    test.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    const network = { balance: 10n ** 18n, deadlineIn: -7200 };
+    const minute = () => test.mock.timers.tick(61_000);
+    const last = await ask('/api/report', report, network, Array.from({ length: 16 }, () => 'greedy'), minute);
+    assert.equal(last.status, 429);
+    assert.match(last.error, /You sent many reports/);
+    const visitors = [...Array.from({ length: 16 }, () => 'greedy'), 'calm'];
+    assert.equal((await ask('/api/report', report, network, visitors, minute)).status, 400);
   });
 
   it('keeps a reserve for the traps already open', async () => {

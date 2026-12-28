@@ -63,7 +63,7 @@
           <label>Price in dollars <input name="price" inputmode="decimal" autocomplete="off" /></label>
           <label>Opening, UTC <input name="opening" autocomplete="off" /></label>
           <label>Tokens for sale <input name="supply" autocomplete="off" /></label>
-          <p class="hint">All three numbers must be exact. Change a digit to see what a wrong report gets.</p>
+          <p class="hint">All three numbers must be exact. Change a digit to see what a wrong report gets. This browser keeps a trace of your report until you delete it.</p>
           <p class="error" id="form-error" role="alert"></p>
           <button type="submit" id="send-report">Report in secret</button>
         </form>
@@ -88,6 +88,7 @@
             </tbody>
           </table>
         </div>
+        <p class="hint">Everybody gets the exact plan at the public announcement, when it is no longer a secret.</p>
       </section>
 
       <section aria-labelledby="title-real">
@@ -106,11 +107,11 @@
         <h2 id="title-limits">What Moletrap does not do</h2>
         <ul>
           <li>It needs the three exact numbers. A leak of the price alone, or "about four cents", goes through. So does a partner who trades in silence.</li>
-          <li>A partner who confirms two of its numbers to someone, even to the team, leaves 128 versions to try: that person can get its bond burned. Nobody earns the bond, but the partner loses it.</li>
+          <li>A partner who confirms two of its numbers to someone, even to another partner, leaves 128 versions to try. That person can win the reward, and the bond of the partner is burned although it leaked nothing in public.</li>
           <li>A mole who feels caught can report itself first. It keeps the reward, loses at least twice as much, and the real witness gets nothing.</li>
           <li>Two partners who mix their versions produce a leak that matches nobody.</li>
-          <li>The team knows the 24 words and could empty the wallet. The viewing key would show it, but the contract cannot prevent it.</li>
-          <li>That key also shows where the money goes: the witness should send it to a new Zcash address.</li>
+          <li>The team chooses the 24 words. It could empty the wallet, or lock wrong words: the contract cannot check them.</li>
+          <li>The viewing key of the wallet is public and shows where the money goes: the witness should send it to a new Zcash address.</li>
           <li>A partner answers for its version, even if someone stole it.</li>
           <li>The relay and Zama see the internet address of the witness, not what the report says.</li>
           <li>Secrecy depends on Zama: enough of its key holders together could decrypt everything.</li>

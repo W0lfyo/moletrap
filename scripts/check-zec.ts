@@ -1,18 +1,15 @@
-// Checks the Zcash side of the recorded run with public data only: BSC testnet, Zama and Zcash testnet.
-import { rewardToWords } from '../shared/secret.ts';
-import { readReport } from '../web/src/zama.ts';
-import { fundedRun, keyOfLastRun, zcashEvidence } from './zcash/evidence.ts';
+// Opens the Zcash payments of the recorded run with public data only: BSC testnet and Zcash testnet.
+import { fundedRun, keyOfLastRun, payments } from './zcash/evidence.ts';
 import { fetchTransaction } from './zcash/lightwalletd.ts';
-import { parseViewingKey, paymentsIn, sameKey, viewingKeyOfWords } from './zcash/orchard.ts';
+import { parseViewingKey, paymentsIn } from './zcash/orchard.ts';
 
-const { contract, trapId, rightReportId } = fundedRun();
-const { payments, witnessMask } = zcashEvidence();
+const { contract, trapId } = fundedRun();
 
 async function check() {
   const key = parseViewingKey(await keyOfLastRun());
   console.log(`Trap ${trapId} of ${contract}: viewing key of the reward wallet read on BSC testnet.`);
 
-  for (const id of payments) {
+  for (const id of payments()) {
     const { bytes, block } = await fetchTransaction(id);
     const sent = paymentsIn(bytes, key);
     if (sent.length === 0) throw new Error(`This wallet did not send ${id}.`);
@@ -21,13 +18,7 @@ async function check() {
     }
   }
 
-  if (witnessMask === null || rightReportId === undefined) {
-    return console.log('Not checked: that the contract gave the 24 words of this wallet. The mask of the witness is not published.');
-  }
-  const { maskedAnswer } = await readReport(rightReportId);
-  const words = rewardToWords(maskedAnswer ^ BigInt(witnessMask));
-  if (words === undefined || !sameKey(viewingKeyOfWords(words), key)) throw new Error('The words belong to another wallet.');
-  console.log(`Report ${rightReportId}: the answer of the contract opens to 24 words, and they give this same viewing key.`);
+  console.log('Not checked, and nothing public can prove it: that the contract gave the 24 words of this wallet.');
 }
 
 try {

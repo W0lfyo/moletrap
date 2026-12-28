@@ -224,13 +224,19 @@ async function report(current: Trap, leak: LaunchPlan) {
   const result = await step('report-progress', 'The contract compares it with every version, encrypted', () =>
     readReport(sent.reportId),
   );
-  const settled = await step(
-    'report-progress',
-    'Writing the result on chain',
-    () => settleReport({ reportId: sent.reportId, leaker: result.leaker, proof: result.proof }),
-    ({ hash }) => ['The result is on chain: ', txLink(hash)],
-  );
-  showResult(result, rewardToWords(result.maskedAnswer ^ mask), settled.seizedFrom === null ? 'before' : 'now');
+  // The words first: they are already readable, even if the last step fails.
+  const bondIs = showResult(result, rewardToWords(result.maskedAnswer ^ mask), 'pending');
+  try {
+    const { seizedFrom } = await step(
+      'report-progress',
+      'Writing the result on chain',
+      () => settleReport({ reportId: sent.reportId, leaker: result.leaker, proof: result.proof }),
+      ({ hash }) => ['The result is on chain: ', txLink(hash)],
+    );
+    bondIs(seizedFrom === null ? 'before' : 'now');
+  } catch {
+    bondIs('failed');
+  }
 }
 
 // Back after closing the page: the masks kept in this browser open the answers written on chain.
@@ -238,8 +244,10 @@ async function reopen(kept: KeptReport): Promise<Parameters<typeof showResult> |
   const reportId = await findReport(kept.maskHandle);
   if (reportId === undefined) return undefined;
   const result = await readReport(reportId);
-  if (!result.settled) await settleReport({ reportId, leaker: result.leaker, proof: result.proof });
-  return [result, rewardToWords(result.maskedAnswer ^ BigInt(kept.mask)), 'before'];
+  const settled =
+    result.settled ||
+    (await settleReport({ reportId, leaker: result.leaker, proof: result.proof }).then(() => true, () => false));
+  return [result, rewardToWords(result.maskedAnswer ^ BigInt(kept.mask)), settled ? 'before' : 'failed'];
 }
 
 if (keptReports().length > 0) $('step-kept').hidden = false;
@@ -260,38 +268,43 @@ $('read-kept').addEventListener('click', async () => {
   button.disabled = false;
 });
 $('forget-kept').addEventListener('click', () => {
+  if (!confirm(LOSE_WORDS)) return;
   forgetReports();
   $('step-kept').hidden = true;
   $('step-result').hidden = true;
 });
 
+const LOSE_WORDS = 'Delete the mask of your report? If it won the 24 words, nobody can ever read them again.';
+
+/** What happened to the bond of the mole. */
+const BOND_NEWS = {
+  pending: 'Its bond is burned as soon as the result is written on chain.',
+  now: `Its bond of ${formatEther(DEMO.bond)} test BNB is burned: the team does not earn it. The versions of the others stay secret.`,
+  before: 'Its bond is burned. The versions of the others stay secret.',
+  failed: 'The result is not written on chain yet, so its bond is not burned yet. Anyone can still write it.',
+};
+
 function showResult(
   { leaker, maskedAnswer }: { leaker: number; maskedAnswer: bigint },
   words: string | undefined,
-  seized: 'now' | 'before',
+  news: keyof typeof BOND_NEWS,
 ) {
+  const bond = el('p', {}, BOND_NEWS[news]);
   const again = el('button', { type: 'button', className: 'second' }, 'Start again with a new trap');
-  again.addEventListener('click', restart);
+  again.addEventListener('click', () => {
+    if (words === undefined || confirm(LOSE_WORDS)) restart();
+  });
   const lines: Node[] = [];
 
   if (leaker === 0) {
     lines.push(
       el('p', { className: 'big' }, 'This version belongs to nobody.'),
-      el('p', {}, 'No bond moves, no reward, and the stake of the report is burned.', found ? '' : ' The mole is still hidden.'),
+      el('p', {}, 'No bond moves, no reward, and the stake of the report is lost.', found ? '' : ' The mole is still hidden.'),
     );
   } else {
     found = true;
     holes()[leaker - 1]?.classList.add('out');
-    lines.push(el('p', { className: 'big' }, `Partner ${leaker} is the mole.`));
-    lines.push(
-      el(
-        'p',
-        {},
-        seized === 'before'
-          ? 'Its bond is burned. The versions of the others stay secret.'
-          : `Its bond of ${formatEther(DEMO.bond)} test BNB is burned. Nobody earns it, so nobody gains by accusing an innocent partner. The versions of the others stay secret.`,
-      ),
-    );
+    lines.push(el('p', { className: 'big' }, `Partner ${leaker} is the mole.`), bond);
     if (words === undefined) {
       lines.push(el('p', {}, 'You were right, but the reward only goes to the first witness. No words this time.'));
     } else {
@@ -313,6 +326,7 @@ function showResult(
   if (mole !== undefined && leaker !== 0 && leaker !== mole) lines.push(el('p', { className: 'error' }, 'Unexpected result.'));
   $('step-result').replaceChildren(...lines, el('div', { className: 'actions' }, again));
   show('step-result');
+  return (now: keyof typeof BOND_NEWS) => (bond.textContent = BOND_NEWS[now]);
 }
 
 function restart() {

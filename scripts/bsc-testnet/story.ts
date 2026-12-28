@@ -18,9 +18,7 @@ const payer = relay;
 const partners = [1, 2, 3].map(() => privateKeyToAccount(generatePrivateKey()));
 const MOLE = 2;
 
-type Reward = { words: string; mask: bigint };
-
-export const tellStory = (name: string, words: string, rewardWallet: string, onReward?: (reward: Reward) => void) =>
+export const tellStory = (name: string, words: string, rewardWallet: string, onReward?: (words: string) => void) =>
   run(name, async () => {
     const { address } = JSON.parse(readFileSync('deployments/bsc-testnet.json', 'utf8')) as { address: Address };
     const moletrap = await viem.getContractAt('Moletrap', address);
@@ -126,7 +124,7 @@ export const tellStory = (name: string, words: string, rewardWallet: string, onR
     if (results[0].leaker !== 0 || results[0].words !== undefined) throw new Error('The wrong report got something.');
     if (results[1].leaker !== MOLE) throw new Error(`Expected partner ${MOLE}, got ${results[1].leaker}.`);
     if (results[1].words !== words) throw new Error('The witness did not get the 24 words of the team.');
-    onReward?.({ words: results[1].words, mask: masks[1] });
+    onReward?.(results[1].words);
     report.wrongReportResult = 'nobody, no words';
     report.rightReportResult = `partner ${MOLE}, and the 24 words the team had encrypted`;
 

@@ -1,11 +1,9 @@
 // The whole story with the 24 words of a Zcash testnet wallet that already holds test ZEC.
 // The words are typed here in secret. At the end, the witness sees the words that the contract gave back.
-import { writeFileSync } from 'node:fs';
 import { stdin, stdout } from 'node:process';
 import { createInterface } from 'node:readline';
 
 import { wordlist } from '@scure/bip39/wordlists/english';
-import { toHex } from 'viem';
 
 import { wordsToReward } from '../../shared/secret.ts';
 import { parseViewingKey, sameKey, viewingKeyOfWords } from '../zcash/orchard.ts';
@@ -95,10 +93,8 @@ console.log('The viewing key belongs to these words. The run takes about 3 minut
 
 const { tellStory } = await import('./story.ts');
 await tellStory('funded-run', words, viewingKey, (reward) => {
-  // Whoever has this mask can read the 24 words on chain: it stays out of git until the wallet is empty.
-  writeFileSync('witness-mask.txt', `${toHex(reward.mask, { size: 32 })}\n`);
   console.log('\nThe witness opens the answer of the contract. The 24 words of the reward:\n');
-  const list = reward.words.split(' ').map((word, i) => `${String(i + 1).padStart(2)}. ${word}`.padEnd(14));
+  const list = reward.split(' ').map((word, i) => `${String(i + 1).padStart(2)}. ${word}`.padEnd(14));
   for (let i = 0; i < 24; i += 4) console.log(`  ${list.slice(i, i + 4).join('')}`);
   console.log('');
 });

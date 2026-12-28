@@ -27,7 +27,7 @@ The exact numbers go to everybody at the public announcement, when they are no l
 | Contract, BSC testnet | [`0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2`](https://testnet.bscscan.com/address/0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2), [source code, exact match](https://sourcify.dev/server/repo-ui/97/0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2) |
 | The whole flow, 11 transactions | [`evidence/full-flow.json`](evidence/full-flow.json): [the right report](https://testnet.bscscan.com/tx/0x6ab826fdeebe032e908a7af90de573de4a8902a2b76832670d98ba40ad932467), [the bond burned](https://testnet.bscscan.com/tx/0xe9dd9d455abe839a8d35d1d87c8531ce9e6af374acbc203fa6cff389e3f8edb3) |
 | The same flow with a funded Zcash wallet | [`evidence/funded-run.json`](evidence/funded-run.json), [step by step](docs/zcash.md#2-the-reward-is-a-funded-wallet) |
-| The 0.0089 test ZEC taken by the witness, from the wallet restored with the 24 words of the contract | [`b8d14b78…8376e7`](https://testnet.zecblock.com/tx/b8d14b785264825a58f0b7020a3993e36dec55c22602d9e72280105f3b8376e7) |
+| The 0.0089 test ZEC that the wallet of the trap then sent to the witness | [`b8d14b78…8376e7`](https://testnet.zecblock.com/tx/b8d14b785264825a58f0b7020a3993e36dec55c22602d9e72280105f3b8376e7) |
 | Run the tests, and read these ZEC payments yourself | `npm ci --ignore-scripts`, then `npm test` and `npm run check-zec` |
 
 ## Who can see what
@@ -47,7 +47,7 @@ The relay only gets the answer mixed with a random mask (`words XOR mask`). The 
 | Rule | How |
 |---|---|
 | A leaker cannot win by reporting itself | The bond is at least twice the declared reward |
-| Guessing does not pay | 2,097,152 versions, and a stake that makes a blind guess cost ten times its average gain |
+| A blind guess does not pay | 2,097,152 versions, and a stake that makes a blind guess cost ten times its average gain |
 | The team earns nothing from an accusation | The bond of the mole and the lost stakes are burned. If the team earned them, it could guess for free, or trick an honest partner |
 | One reward, and the bonds come back | An encrypted boolean gives the words to the first right report only. Bonds are refunded after the deadline, once every report is settled, or 7 days later at most |
 | Only the number of the leaker becomes public | Public decryption of that number, checked on chain with `FHE.checkSignatures` |
@@ -68,10 +68,10 @@ Each rule has tests that try to break it: [`test/Moletrap.test.ts`](test/Moletra
 
 - It needs the three exact numbers. The price alone, or "about four cents", goes through, and so does a partner who trades in silence.
 - Two partners who trust each other can mix their versions: the result matches nobody.
-- A partner who confirms two of its numbers to someone leaves 128 versions to try. That person earns no bond, but can get it burned.
+- A partner who confirms two of its numbers to someone, even to another partner, leaves 128 versions to try. That person can win the reward, and gets an honest partner's bond burned. Our relay even pays the stakes, up to its hourly limit.
 - A mole can report itself first. It keeps the reward, loses at least twice as much, and the real witness gets nothing.
-- The team knows the 24 words and could empty the wallet. The viewing key would show it, but the contract cannot prevent it.
-- That key is public in the trap. It also shows the address the reward is sent to, so the witness needs a new one.
+- The team chooses the 24 words. It could empty the wallet, or lock wrong words: the contract cannot check them, and nothing public proves what it gave.
+- The viewing key is public in the trap. It also shows the address the reward is sent to, so the witness needs a new one.
 - Only the mask opens the answer. The site keeps it in the browser: clear the browser too early, and the reward is lost.
 - The team declares the value of the reward: the contract does not check it. A partner answers for its version, even if stolen.
 - The relay and Zama see the internet address of the witness, not the report. A relay can also refuse to send.
@@ -84,8 +84,7 @@ Node 22.23 or later, nothing else to install. Main versions: Solidity 0.8.27, `@
 
 ```sh
 npm ci --ignore-scripts
-npm test               # local, on the Zama mock, no key needed
-npm run typecheck
+npm test               # local, on the Zama mock, no key needed. Types: npm run typecheck
 ```
 
 To run the site and the scripts, you need [test BNB](https://faucet.zalalena.com/bsc). For the Zcash run, see [`docs/zcash.md`](docs/zcash.md#4-run-it-yourself).
@@ -94,6 +93,7 @@ To run the site and the scripts, you need [test BNB](https://faucet.zalalena.com
 npm run accounts       # creates four test accounts in .env and prints their addresses
 npm start              # site and relay on http://localhost:5180, 0.0014 test BNB on the RELAY account
 npm run full-flow      # the whole flow on BSC testnet, 0.0005 on RELAY and 0.0001 on TEAM
+npm run refund-demo    # gives back the bonds of the closed demo traps to RELAY
 ```
 
 | Folder | Content |

@@ -8,7 +8,7 @@ A contract on BNB Chain cannot send ZEC, and the witness must not give an addres
 
 With words of a public chain, everyone could follow the reward from the wallet to the witness, then every payment after it. With Zcash:
 
-- the viewing key, public in the trap, lets anyone check **before reporting** that the reward is there, without being able to spend it;
+- the viewing key, public in the trap, lets a witness look at the balance before reporting, in a wallet that imports such keys, without being able to spend it. Our site does not show this balance;
 - it also shows the first payment out of the wallet: amount and receiving address;
 - after that payment, to a new address, the key shows nothing more.
 
@@ -23,11 +23,15 @@ One run from the trap to the ZEC, on 28 December 2026, with the [current contrac
 3. **The witness opens the wallet.** It had been deleted from Noir Wallet. The 24 words shown by the script, and nothing else, restored it with its balance.
 4. **The witness takes the reward.** The restored wallet sent everything it held, 0.008904 ZEC, to another wallet: [`b8d14b78…8376e7`](https://testnet.zecblock.com/tx/b8d14b785264825a58f0b7020a3993e36dec55c22602d9e72280105f3b8376e7), block 4,795,361.
 
-Steps 3 and 4 were done by hand, and one person played the team and the witness. The restoring itself leaves no trace on a blockchain. What anyone can check, with the command below: the answer of the contract holds the 24 words of this wallet, and this wallet made the payment.
+Steps 3 and 4 were done by hand, and one person played the team and the witness. Anyone can check, with the command below, that the wallet of the trap made this payment.
 
-**Never use this wallet.** It is empty, and we published the mask of the witness, so its 24 words are public.
+What rests on our word: that the contract gave these 24 words, and that they restored the wallet. The team knows the words from the start, so it could make up a mask that "opens" any answer. We first published such a mask as a proof, which was wrong.
 
-A first run the same day, on our [previous contract](https://testnet.bscscan.com/address/0x4792943c761AB5aC2aB242B5487ab3FC2987e3eB), ended with a payment of 0.005 ZEC (`9d12b342…afcf91`) from the same wallet, without restoring it.
+**Never use this wallet.** It is empty, and because of that mask its 24 words are public.
+
+Both payments of that day went to the same address of ours. A real witness must use a new one.
+
+Traps 4 to 6 of the current contract are tries of the script with a made-up, empty wallet. A first run the same day, on our [previous contract](https://testnet.bscscan.com/address/0x4792943c761AB5aC2aB242B5487ab3FC2987e3eB), ended with a payment of 0.005 ZEC (`9d12b342…afcf91`) from the same wallet, without restoring it.
 
 ## 3. Check the payments
 
@@ -38,7 +42,7 @@ npm ci --ignore-scripts
 npm run check-zec
 ```
 
-It reads the viewing key in the trap on BSC testnet, downloads the payments of [`evidence/zcash.json`](../evidence/zcash.json) from a public Zcash server, and opens them. A payment opens only if this wallet sent it. Then it opens the answer of the contract with the published mask of the witness, and checks that the 24 words inside give the same viewing key. The code is in [`scripts/zcash/`](../scripts/zcash), and [`test/zcash.test.ts`](../test/zcash.test.ts) checks its keys with the official [Zcash test vectors](https://github.com/zcash/zcash-test-vectors).
+It reads the viewing key in the trap on BSC testnet, downloads the payments of [`evidence/zcash.json`](../evidence/zcash.json) from a public Zcash server, and opens them. A payment opens only if this wallet sent it. The code is in [`scripts/zcash/`](../scripts/zcash), and [`test/zcash.test.ts`](../test/zcash.test.ts) checks its keys with the official [Zcash test vectors](https://github.com/zcash/zcash-test-vectors).
 
 ## 4. Run it yourself
 

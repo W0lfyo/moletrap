@@ -23,6 +23,9 @@ export const moletrapAbi = parseAbi([
   'event BondSeized(uint256 indexed trapId, uint256 indexed partner, uint256 amount)',
 ]);
 
+/** Where the contract stores its number of reports: it has no function for it. Checked by a test. */
+export const REPORT_COUNT_SLOT = '0x1';
+
 /** Same order as `BondStatus` in the contract. */
 export const BOND_STATUS = ['missing', 'posted', 'seized', 'refunded'] as const;
 
