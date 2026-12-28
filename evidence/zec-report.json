@@ -1,0 +1,9 @@
+{
+  "contract": "0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2",
+  "trapId": 12,
+  "reportId": 19,
+  "zcashPayment": "b5d94b016c2dbeb53fbf2625ffb869bf7c548eac946c2766604f360146f7509b",
+  "zcashBlock": 4796379,
+  "report": "0xb87f6fdf29d2a050c04ec741ac3db98cc72a0b7792ca35a4b29209cac18c3368",
+  "settle": "0xbd988b33fe62d488f978c91107f7e45b66f5654425e62c177312e25725f4b7d3"
+}
