@@ -1,11 +1,12 @@
 # Risk tests
 
-Run on 28 December 2026, before building the product. They answer two questions:
+Run on 28 December 2026, before building the product. They answer three questions:
 
 1. Can a contract on BSC testnet hold an encrypted 256-bit secret and give it only to the witness who knows the right mark?
 2. Can 24 words alone bring a Zcash wallet back, with funds that can be spent?
+3. Can the contract draw the marks itself, reveal only the leaker, and all this from a browser?
 
-Both answers are yes. The contracts here are feasibility checks, not the product: they have no bond, no stake and no single-use reward.
+The three answers are yes. The contracts here are feasibility checks, not the product: they have no bond, no stake and no single-use reward.
 
 ## 1. Encrypted mark check on BSC testnet
 
@@ -30,8 +31,6 @@ What we learned:
 - The Hardhat plugin of Zama only covers the local mock. On BSC testnet the scripts call `@fhevm/sdk` directly, and it checks the public key of Zama on Ethereum Sepolia.
 - One claim paid 1 gwei instead of the usual 0.1. A relay needs a price cap.
 
-Not tested yet: marks drawn by the contract, the public reveal of the leaking partner, and the SDK in a browser.
-
 ## 2. A Zcash wallet restored from 24 words
 
 Noir Wallet in testnet mode, with a throwaway wallet.
@@ -51,14 +50,30 @@ The viewing key exported before the deletion also opens the payment made after t
 | Before the deletion | 0.005 ZEC | 4,791,777 | `c9259e4cbc5bc3ca146a121496bbe348557a206537973f9fb6de6f20ce107e79` |
 | After the import | 0.001 ZEC | 4,791,807 | `98797973f74326b11001ff9c473cfd97c0a28d80df449fa2217aa86ce25c5a84` |
 
+## 3. Marks drawn by the contract, leaker revealed, SDK in a browser
+
+Contract [`DrawnMarks`](../contracts/risk-tests/DrawnMarks.sol) at [`0x63BF…99bB`](https://testnet.bscscan.com/address/0x63BF831C11f7E87E97C679756059519B7DC299bB), hashes in [`evidence/marks.json`](../evidence/marks.json).
+
+| Question | Result |
+|---|---|
+| Does each partner get a different version, close to the secret? | Yes: three marks from 0 to 127 per partner, drawn with `FHE.randEuint128` |
+| Can the account that opened the trap read a version? | No, Zama refuses |
+| Is the leaker written on chain, and nothing else? | Yes: public decryption in 11 s, then `FHE.checkSignatures`, about 400,000 gas |
+| Does a version that belongs to nobody give 0? | Yes |
+| Does `@fhevm/sdk` work in a browser? | Yes, in the Chromium of a desktop app: report encrypted in 4.9 s, public answer read |
+| Without the isolation headers (`COOP` and `COEP`)? | Yes, on one core: 11.4 s |
+
+The partners sign to read their version. They need no BNB.
+
 ## Run it again
 
 ```sh
 npm ci --ignore-scripts
 npm test                # local, on the Zama mock, no key needed
-npm run accounts        # creates three test accounts in .env
+npm run accounts        # creates four test accounts in .env
 npx hardhat run scripts/bsc-testnet/direct.ts --network bscTestnet
 npx hardhat run scripts/bsc-testnet/relayed.ts --network bscTestnet
+npx hardhat run scripts/bsc-testnet/marks.ts --network bscTestnet
 ```
 
-The two testnet scripts need about 0.001 tBNB on each of the three accounts.
+The testnet scripts need about 0.001 tBNB on each of the first three accounts.

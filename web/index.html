@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Moletrap: make the mole pay</title>
+    <meta
+      name="description"
+      content="A leak trap for shared secrets. Zama finds the leaker on BNB Chain, Zcash pays the witness."
+    />
+    <link rel="icon" href="/mole.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/main.js"></script>
+  </head>
+  <body>
+    <header>
+      <p class="brand"><img src="/mole.svg" alt="" width="36" height="36" /> Moletrap</p>
+      <h1>Make the mole pay.</h1>
+      <p class="lead">
+        You share a launch price with partners, and it leaks. Moletrap gives every partner a slightly different version and
+        locks a bond. Any witness can report a leaked version without a name or a wallet: the contract finds the leaker,
+        takes the bond, and gives the witness the 24 words of a Zcash wallet.
+      </p>
+      <p class="note">
+        Everything below runs on BSC testnet with test money. One full try takes about a minute and needs no wallet.
+      </p>
+    </header>
+
+    <main>
+      <section class="step" id="step-trap" aria-labelledby="title-trap">
+        <h2 id="title-trap"><span>1</span> The team sets a trap</h2>
+        <p>The launch plan of a made-up token, to share with three partners:</p>
+        <dl class="plan" id="plan"></dl>
+        <p>
+          The contract adds a secret random number, from 0 to 127, to each line of each partner. The team does not know
+          who gets what.
+        </p>
+        <button type="button" id="set-trap">Set the trap</button>
+        <ol class="progress" id="trap-progress" aria-live="polite"></ol>
+      </section>
+
+      <section class="step" id="step-mole" aria-labelledby="title-mole" hidden>
+        <h2 id="title-mole"><span>2</span> Choose the mole</h2>
+        <p>Each partner has locked a bond and can read its own version, nobody else's. Who talks?</p>
+        <div class="holes" id="holes"></div>
+        <ol class="progress" id="mole-progress" aria-live="polite"></ol>
+      </section>
+
+      <section class="step" id="step-report" aria-labelledby="title-report" hidden>
+        <h2 id="title-report"><span>3</span> You saw the leak: report it</h2>
+        <blockquote id="post"></blockquote>
+        <form id="report-form" novalidate>
+          <label>Price in dollars <input name="price" inputmode="decimal" autocomplete="off" /></label>
+          <label>Opening, UTC <input name="opening" autocomplete="off" /></label>
+          <label>Tokens for sale <input name="supply" autocomplete="off" /></label>
+          <p class="hint">Change a digit to see what a wrong report gets.</p>
+          <p class="error" id="form-error" role="alert"></p>
+          <button type="submit" id="send-report">Report in secret</button>
+        </form>
+        <ol class="progress" id="report-progress" aria-live="polite"></ol>
+      </section>
+
+      <section class="step result" id="step-result" aria-live="polite" hidden></section>
+
+      <section aria-labelledby="title-who">
+        <h2 id="title-who">Who can see what</h2>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr><th></th><th>Team</th><th>Its partner</th><th>Witness</th><th>Relay</th><th>Everyone</th></tr>
+            </thead>
+            <tbody>
+              <tr><th>The real plan</th><td>yes</td><td>within 127 units</td><td>no</td><td>no</td><td>no</td></tr>
+              <tr><th>The version of a partner</th><td>no</td><td>yes</td><td>if it leaks</td><td>no</td><td>no</td></tr>
+              <tr><th>The reported leak</th><td>no</td><td>no</td><td>yes</td><td>no</td><td>no</td></tr>
+              <tr><th>The number of the leaker</th><td>yes</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr>
+              <tr><th>The 24 words</th><td>yes</td><td>no</td><td>if right and first</td><td>no</td><td>no</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="title-real">
+        <h2 id="title-real">Real or simulated in this demo</h2>
+        <ul>
+          <li><b>Real:</b> encryption, random numbers, comparison, bonds, transactions. Contract on BSC testnet.</li>
+          <li><b>Played by you:</b> the partners and the leak. Your browser creates the three partner accounts.</li>
+          <li><b>One server account</b> plays the team, pays the three bonds, and relays the reports.</li>
+          <li>
+            <b>The 24 words are valid, but their Zcash wallet is empty.</b> Your browser makes new ones for every trap.
+          </li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="title-limits">
+        <h2 id="title-limits">What Moletrap does not do</h2>
+        <ul>
+          <li>It only sees leaks that contain the marked digits. "About four cents" goes through, and so does a partner who trades in silence.</li>
+          <li>Two partners who mix their versions produce a leak that matches nobody.</li>
+          <li>The team knows the 24 words and could empty the wallet. The viewing key would show it, but the contract cannot prevent it.</li>
+          <li>That key also shows where the money goes: the witness should send it to a new Zcash address.</li>
+          <li>A partner answers for its version, even if someone stole it.</li>
+          <li>The relay and Zama see the internet address of the witness, not what the report says.</li>
+          <li>Secrecy depends on Zama: enough of its key holders together could decrypt everything.</li>
+          <li>This demo uses the test networks of BNB Chain and Zama. The contract is not audited.</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="title-recorded">
+        <h2 id="title-recorded">A recorded run, to check without trying</h2>
+        <p id="recorded-intro"></p>
+        <ol class="recorded" id="recorded"></ol>
+      </section>
+    </main>
+
+    <footer id="footer"></footer>
+  </body>
+</html>

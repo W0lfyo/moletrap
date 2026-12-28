@@ -10,8 +10,12 @@
   "scripts": {
     "compile": "hardhat build",
     "test": "hardhat test",
-    "typecheck": "tsc --noEmit",
-    "accounts": "node scripts/create-test-accounts.ts"
+    "typecheck": "hardhat build && tsc --noEmit",
+    "build": "node scripts/build-site.ts",
+    "start": "npm run build && node relay/server.ts",
+    "accounts": "node scripts/create-test-accounts.ts",
+    "full-flow": "hardhat run scripts/bsc-testnet/full-flow.ts --network bscTestnet",
+    "funded-run": "hardhat run scripts/bsc-testnet/funded-run.ts --network bscTestnet"
   },
   "dependencies": {
     "@fhevm/solidity": "0.14.9",
@@ -23,6 +27,7 @@
     "@fhevm/sdk": "0.14.9",
     "@nomicfoundation/hardhat-toolbox-viem": "5.0.7",
     "@types/node": "22.20.5",
+    "esbuild": "0.28.2",
     "hardhat": "3.25.0",
     "typescript": "6.0.3",
     "viem": "2.55.19"

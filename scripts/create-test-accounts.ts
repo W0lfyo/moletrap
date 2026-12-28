@@ -1,10 +1,10 @@
-// Creates three throwaway accounts for BSC testnet and writes their keys to .env.
+// Creates four throwaway accounts for BSC testnet and writes their keys to .env.
 // Prints the public addresses only.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 
-const roles = ['TEAM', 'WITNESS', 'STRANGER'];
+const roles = ['TEAM', 'WITNESS', 'STRANGER', 'RELAY'];
 
 if (existsSync('.env')) {
   console.error('.env already exists: nothing was changed.');

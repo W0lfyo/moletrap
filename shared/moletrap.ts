@@ -1,0 +1,34 @@
+// What the site, the relay and the scripts need to know about the contract.
+import { parseAbi, parseEther, type Address } from 'viem';
+
+import deployment from '../deployments/bsc-testnet.json' with { type: 'json' };
+
+export const MOLETRAP = deployment.address as Address;
+export const EXPLORER = 'https://testnet.bscscan.com';
+
+export const moletrapAbi = parseAbi([
+  'function createTrap(address[] accounts, uint128 bond, uint128 rewardValue, uint64 deadline, string rewardWallet, bytes32 secret, bytes32 reward, bytes inputProof) returns (uint256 trapId)',
+  'function postBond(uint256 trapId, uint256 partner) payable',
+  'function reportLeak(uint256 trapId, bytes32 leakInput, bytes32 maskInput, bytes inputProof) payable returns (uint256 reportId)',
+  'function settle(uint256 reportId, uint8 leaker, bytes decryptionProof)',
+  'function refundBond(uint256 trapId, uint256 partner)',
+  'function withdraw()',
+  'function getTrap(uint256 trapId) view returns (address team, uint256 deadline, uint256 bond, uint256 stake, uint256 openReports, uint256 partners, string rewardWallet)',
+  'function getPartner(uint256 trapId, uint256 partner) view returns (address account, address payer, uint8 status, bytes32 version)',
+  'function getReport(uint256 reportId) view returns (uint256 trapId, address relay, bool settled, bytes32 leaker, bytes32 maskedAnswer)',
+  'event TrapCreated(uint256 indexed trapId, address indexed team, uint256 bond, uint256 stake, uint256 deadline)',
+  'event LeakReported(uint256 indexed trapId, uint256 indexed reportId, address indexed relay)',
+  'event BondSeized(uint256 indexed trapId, uint256 indexed partner, uint256 amount)',
+]);
+
+/** Same order as `BondStatus` in the contract. */
+export const BOND_STATUS = ['missing', 'posted', 'seized', 'refunded'] as const;
+
+/** The traps of the public demo: test money only. */
+export const DEMO = {
+  partners: 3,
+  bond: parseEther('0.00002'),
+  rewardValue: parseEther('0.00001'),
+  secondsOpen: 60 * 60,
+  rewardWallet: 'Demo wallet, made in the browser of the visitor and never funded',
+};

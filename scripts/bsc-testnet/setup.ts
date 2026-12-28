@@ -1,4 +1,4 @@
-// Shared by the two BSC testnet checks: real Zama relayer, real transactions, no mock.
+// Shared by the BSC testnet scripts: real Zama relayer, real transactions, no mock.
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 import { bscTestnet as zamaBscTestnet, sepolia as zamaSepolia } from '@fhevm/sdk/chains';
@@ -8,7 +8,7 @@ import { createPublicClient, formatEther, http, type Address, type Hex, type Loc
 import { bscTestnet, sepolia } from 'viem/chains';
 
 const { viem } = await network.create({ network: 'bscTestnet' });
-const [team, witness, stranger] = await viem.getWalletClients();
+const [team, witness, stranger, relay] = await viem.getWalletClients();
 const publicClient = await viem.getPublicClient({ pollingInterval: 1_000 });
 
 setFhevmRuntimeConfig({});
@@ -26,7 +26,7 @@ const fhevm = createFhevmClient({
 });
 await timed('Zama client ready', () => fhevm.ready);
 
-export { fhevm, publicClient, stranger, team, viem, witness };
+export { fhevm, publicClient, relay, stranger, team, viem, witness };
 
 /** Everything worth keeping as evidence. No key and no secret value goes in here. */
 export const report: Record<string, unknown> = { date: new Date().toISOString(), chainId: 97 };

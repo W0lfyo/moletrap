@@ -1,0 +1,196 @@
+// The relay: it pays the gas, so a witness needs no BNB and no account.
+// It only ever sees encrypted values. It can refuse a report, but it cannot read it, change it or take the reward.
+import {
+  createPublicClient,
+  createWalletClient,
+  fallback,
+  http,
+  isAddress,
+  isHex,
+  parseEventLogs,
+  size,
+  type Address,
+  type Hex,
+} from 'viem';
+import { nonceManager, privateKeyToAccount } from 'viem/accounts';
+import { bscTestnet } from 'viem/chains';
+
+import { DEMO, MOLETRAP, moletrapAbi } from '../shared/moletrap.ts';
+
+/** The usual price is 0.1 gwei. Above ten times that, the relay waits rather than empty its account. */
+const MAX_GAS_PRICE = 1_000_000_000n;
+/** Below this, no new trap: what is left lets the open ones finish. */
+const RESERVE = 1_000_000_000_000_000n;
+const MAX_BODY = 20_000;
+const REQUESTS_PER_MINUTE = 12;
+
+export type RelayEnv = { RELAY_PRIVATE_KEY?: string; BSC_TESTNET_RPC_URL?: string; RELAY_RESERVE_WEI?: string };
+
+class Refused extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function createRelay(env: RelayEnv) {
+  const chain = bscTestnet;
+  const transport = fallback([
+    http(env.BSC_TESTNET_RPC_URL || 'https://bsc-testnet-rpc.publicnode.com'),
+    http('https://bsc-testnet-rpc.publicnode.com'),
+  ]);
+  const publicClient = createPublicClient({ chain, transport, pollingInterval: 700 });
+  const key = env.RELAY_PRIVATE_KEY;
+  const account = key ? privateKeyToAccount(key as Hex, { nonceManager }) : undefined;
+  const reserve = BigInt(env.RELAY_RESERVE_WEI || RESERVE);
+  const contract = { address: MOLETRAP, abi: moletrapAbi } as const;
+  const visits = new Map<string, number[]>();
+
+  function wallet() {
+    if (account === undefined) throw new Refused(503, 'This relay has no account.');
+    return { account, client: createWalletClient({ account, chain, transport }) };
+  }
+
+  async function gasPrice() {
+    const price = await publicClient.getGasPrice();
+    if (price > MAX_GAS_PRICE) throw new Refused(503, 'BSC testnet is too expensive right now. Try again later.');
+    return price;
+  }
+
+  /** Checks the call for free, then sends it. A call that would fail never costs anything. */
+  async function send(call: {
+    functionName: 'createTrap' | 'postBond' | 'reportLeak' | 'settle';
+    args: readonly unknown[];
+    value?: bigint;
+  }): Promise<Hex> {
+    const { account, client } = wallet();
+    const request = { ...contract, ...call, account } as Parameters<typeof publicClient.estimateContractGas>[0];
+    const [price, gas] = await Promise.all([
+      gasPrice(),
+      publicClient.estimateContractGas(request).catch((error: Error) => {
+        const reason = /custom error '(\w+)|Error: (\w+)\(/.exec(error.message);
+        throw new Refused(400, `The contract refuses this: ${reason?.[1] ?? reason?.[2] ?? 'invalid values'}.`);
+      }),
+    ]);
+    return client.writeContract({ ...request, gas: (gas * 12n) / 10n, gasPrice: price } as never);
+  }
+
+  async function confirm(hash: Hex) {
+    const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 40_000 });
+    if (receipt.status !== 'success') throw new Refused(502, `The transaction failed: ${hash}`);
+    return receipt;
+  }
+
+  /** Opens a demo trap: the relay plays the team and pays the bonds of the three partners. */
+  async function openTrap(body: Record<string, unknown>) {
+    const partners = body.partners as Address[];
+    if (!Array.isArray(partners) || partners.length !== DEMO.partners || !partners.every((p) => isAddress(p))) {
+      throw new Refused(400, `The demo needs ${DEMO.partners} partner addresses.`);
+    }
+    const [secret, reward, proof] = [handle(body.secret), handle(body.reward), bytes(body.proof)];
+    if ((await publicClient.getBalance({ address: wallet().account.address })) < reserve) {
+      throw new Refused(503, 'The demo account is out of test BNB. The recorded run below still shows everything.');
+    }
+    const deadline = BigInt(Math.floor(Date.now() / 1000) + DEMO.secondsOpen);
+    const created = await send({
+      functionName: 'createTrap',
+      args: [partners, DEMO.bond, DEMO.rewardValue, deadline, DEMO.rewardWallet, secret, reward, proof],
+    });
+    const [event] = parseEventLogs({ abi: moletrapAbi, eventName: 'TrapCreated', logs: (await confirm(created)).logs });
+    const { trapId } = event.args;
+    const bonds = await Promise.all(
+      partners.map((_, i) => send({ functionName: 'postBond', args: [trapId, BigInt(i + 1)], value: DEMO.bond })),
+    );
+    await Promise.all(bonds.map(confirm));
+    return { trapId: Number(trapId), created, bonds };
+  }
+
+  async function reportLeak(body: Record<string, unknown>) {
+    const args = [index(body.trapId), handle(body.leak), handle(body.mask), bytes(body.proof)] as const;
+    const [, , , stake] = await publicClient
+      .readContract({ ...contract, functionName: 'getTrap', args: [args[0]] })
+      .catch((error: Error) => {
+        throw error.name === 'ContractFunctionExecutionError' && /revert/i.test(error.message)
+          ? new Refused(400, 'This trap does not exist.')
+          : error;
+      });
+    // The relay pays the stake too: it stays out of traps where a wrong report would cost real sums.
+    if (stake > DEMO.bond) throw new Refused(400, 'The stake of this trap is too high for this relay.');
+    const hash = await send({ functionName: 'reportLeak', args, value: stake });
+    const [event] = parseEventLogs({ abi: moletrapAbi, eventName: 'LeakReported', logs: (await confirm(hash)).logs });
+    return { reportId: Number(event.args.reportId), hash };
+  }
+
+  async function settle(body: Record<string, unknown>) {
+    const hash = await send({
+      functionName: 'settle',
+      args: [index(body.reportId), Number(index(body.leaker)), bytes(body.proof)],
+    });
+    const seized = parseEventLogs({ abi: moletrapAbi, eventName: 'BondSeized', logs: (await confirm(hash)).logs });
+    return { hash, seizedFrom: seized.length > 0 ? Number(seized[0].args.partner) : null };
+  }
+
+  const actions: Record<string, (body: Record<string, unknown>) => Promise<object>> = {
+    '/api/trap': openTrap,
+    '/api/report': reportLeak,
+    '/api/settle': settle,
+  };
+
+  function checkRate(visitor: string) {
+    const now = Date.now();
+    const recent = (visits.get(visitor) ?? []).filter((time) => now - time < 60_000);
+    if (recent.length >= REQUESTS_PER_MINUTE) throw new Refused(429, 'Too many tries. Wait a minute.');
+    if (visits.size > 5_000) visits.clear();
+    visits.set(visitor, [...recent, now]);
+  }
+
+  return async function handle(request: Request, visitor: string): Promise<Response> {
+    try {
+      const { pathname } = new URL(request.url);
+      if (pathname === '/api/relay' && request.method === 'GET') {
+        return json(200, { relay: wallet().account.address, contract: MOLETRAP });
+      }
+      const action = actions[pathname];
+      if (action === undefined) throw new Refused(404, 'Unknown address.');
+      if (request.method !== 'POST') throw new Refused(405, 'Use POST.');
+      checkRate(visitor);
+      const text = await request.text();
+      if (text.length > MAX_BODY) throw new Refused(413, 'Too much data.');
+      return json(200, await action(parse(text)));
+    } catch (error) {
+      if (error instanceof Refused) return json(error.status, { error: error.message });
+      // Never log the request: it links a visitor to a report.
+      console.error('Relay error:', error instanceof Error ? error.name : 'unknown');
+      return json(502, { error: 'BSC testnet did not answer. Try again.' });
+    }
+  };
+}
+
+function parse(text: string): Record<string, unknown> {
+  try {
+    const body: unknown = JSON.parse(text);
+    if (typeof body === 'object' && body !== null && !Array.isArray(body)) return body as Record<string, unknown>;
+  } catch {
+    // Falls through to the refusal.
+  }
+  throw new Refused(400, 'The request is not valid JSON.');
+}
+
+function handle(value: unknown): Hex {
+  if (!isHex(value) || size(value) !== 32) throw new Refused(400, 'An encrypted value is missing.');
+  return value;
+}
+
+function bytes(value: unknown): Hex {
+  if (!isHex(value) || size(value) === 0) throw new Refused(400, 'A proof is missing.');
+  return value;
+}
+
+function index(value: unknown): bigint {
+  if (!Number.isSafeInteger(value) || (value as number) < 0) throw new Refused(400, 'A number is missing.');
+  return BigInt(value as number);
+}
+
+const json = (status: number, body: object) =>
+  Response.json(body, { status, headers: { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });

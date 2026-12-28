@@ -25,6 +25,7 @@ export default defineConfig({
         configVariable('TEAM_PRIVATE_KEY'),
         configVariable('WITNESS_PRIVATE_KEY'),
         configVariable('STRANGER_PRIVATE_KEY'),
+        configVariable('RELAY_PRIVATE_KEY'),
       ],
     },
   },

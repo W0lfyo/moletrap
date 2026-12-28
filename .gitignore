@@ -42,3 +42,5 @@ desktop.ini
 
 # Throwaway browser check
 web/check/
+
+.vercel/

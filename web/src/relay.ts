@@ -1,0 +1,25 @@
+// Calls to the relay. It receives encrypted values only.
+import type { Address, Hex } from 'viem';
+
+async function call<T>(path: string, body?: object): Promise<T> {
+  const response = await fetch(path, {
+    method: body === undefined ? 'GET' : 'POST',
+    body: body && JSON.stringify(body),
+    referrerPolicy: 'no-referrer',
+  }).catch(() => undefined);
+  if (response === undefined) throw new Error('The relay does not answer. Check your connection and try again.');
+  const answer = (await response.json().catch(() => ({}))) as T & { error?: string };
+  if (!response.ok) throw new Error(answer.error ?? 'The relay does not answer. Try again.');
+  return answer;
+}
+
+export const relayInfo = () => call<{ relay: Address; contract: Address }>('/api/relay');
+
+export const openTrap = (body: { partners: Address[]; secret: Hex; reward: Hex; proof: Hex }) =>
+  call<{ trapId: number; created: Hex; bonds: Hex[] }>('/api/trap', body);
+
+export const sendReport = (body: { trapId: number; leak: Hex; mask: Hex; proof: Hex }) =>
+  call<{ reportId: number; hash: Hex }>('/api/report', body);
+
+export const settleReport = (body: { reportId: number; leaker: number; proof: Hex }) =>
+  call<{ hash: Hex; seizedFrom: number | null }>('/api/settle', body);
