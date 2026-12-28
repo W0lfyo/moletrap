@@ -23,7 +23,9 @@ One run from the trap to the ZEC, on 28 December 2026, with the [current contrac
 3. **The witness opens the wallet.** It had been deleted from Noir Wallet. The 24 words shown by the script, and nothing else, restored it with its balance.
 4. **The witness takes the reward.** The restored wallet sent everything it held, 0.008904 ZEC, to another wallet: [`b8d14b78…8376e7`](https://testnet.zecblock.com/tx/b8d14b785264825a58f0b7020a3993e36dec55c22602d9e72280105f3b8376e7), block 4,795,361.
 
-Steps 3 and 4 were done by hand, and one person played the team and the witness. The restoring itself leaves no trace on a blockchain: what anyone can check is that the wallet of the trap made this payment, after the report.
+Steps 3 and 4 were done by hand, and one person played the team and the witness. The restoring itself leaves no trace on a blockchain. What anyone can check, with the command below: the answer of the contract holds the 24 words of this wallet, and this wallet made the payment.
+
+**Never use this wallet.** It is empty, and we published the mask of the witness, so its 24 words are public.
 
 A first run the same day, on our [previous contract](https://testnet.bscscan.com/address/0x4792943c761AB5aC2aB242B5487ab3FC2987e3eB), ended with a payment of 0.005 ZEC (`9d12b342…afcf91`) from the same wallet, without restoring it.
 
@@ -36,7 +38,7 @@ npm ci --ignore-scripts
 npm run check-zec
 ```
 
-It reads the viewing key in the trap on BSC testnet, downloads the payments of [`evidence/zcash.json`](../evidence/zcash.json) from a public Zcash server, and opens them. A payment opens only if this wallet sent it. The code is in [`scripts/zcash/`](../scripts/zcash), and [`test/zcash.test.ts`](../test/zcash.test.ts) checks its keys with the official [Zcash test vectors](https://github.com/zcash/zcash-test-vectors).
+It reads the viewing key in the trap on BSC testnet, downloads the payments of [`evidence/zcash.json`](../evidence/zcash.json) from a public Zcash server, and opens them. A payment opens only if this wallet sent it. Then it opens the answer of the contract with the published mask of the witness, and checks that the 24 words inside give the same viewing key. The code is in [`scripts/zcash/`](../scripts/zcash), and [`test/zcash.test.ts`](../test/zcash.test.ts) checks its keys with the official [Zcash test vectors](https://github.com/zcash/zcash-test-vectors).
 
 ## 4. Run it yourself
 
