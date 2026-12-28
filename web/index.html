@@ -1,20 +1,17 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Moletrap: make the mole pay</title>
     <meta
       name="description"
       content="A leak trap for shared secrets. Zama finds the leaker on BNB Chain, Zcash pays the witness."
     />
-    <link rel="icon" href="/mole.svg" />
-    <link rel="stylesheet" href="/style.css" />
+    <!-- part: head -->
     <script type="module" src="/main.js"></script>
   </head>
   <body>
+    <!-- part: nav -->
     <header>
-      <p class="brand"><img src="/mole.svg" alt="" width="36" height="36" /> Moletrap</p>
       <h1>Make the mole pay.</h1>
       <p class="lead">
         You share a launch price with partners, and it leaks. With Moletrap, each partner gets a slightly different version
@@ -27,16 +24,7 @@
     </header>
 
     <main>
-      <section class="step" id="step-kept" aria-labelledby="title-kept" hidden>
-        <h2 id="title-kept">You already sent a report</h2>
-        <p>This browser kept the mask that opens its answer. Delete it on a computer that others use.</p>
-        <div class="actions">
-          <button type="button" id="read-kept">Read the answer</button>
-          <button type="button" id="forget-kept" class="second">Delete it</button>
-        </div>
-        <ol class="progress" id="kept-progress" aria-live="polite"></ol>
-      </section>
-
+      <!-- part: kept -->
       <section class="step" id="step-trap" aria-labelledby="title-trap">
         <h2 id="title-trap"><span>1</span> The team sets a trap</h2>
         <p>The launch plan of a made-up token, to share with three partners:</p>
@@ -59,26 +47,21 @@
       <section class="step" id="step-report" aria-labelledby="title-report" hidden>
         <h2 id="title-report"><span>3</span> You saw the leak: report it</h2>
         <blockquote id="post"></blockquote>
-        <form id="report-form" novalidate>
-          <label>Price in dollars <input name="price" inputmode="decimal" autocomplete="off" /></label>
-          <label>Opening, UTC <input name="opening" autocomplete="off" /></label>
-          <label>Tokens for sale <input name="supply" autocomplete="off" /></label>
-          <p class="hint">All three numbers must be exact. Change a digit to see what a wrong report gets. This browser keeps a trace of your report until you delete it.</p>
-          <p class="error" id="form-error" role="alert"></p>
-          <button type="submit" id="send-report">Report in secret</button>
-          <div id="zec-choice" hidden>
-            <button type="submit" id="pay-report" class="second">Report inside a ZEC payment</button>
-            <p class="hint">
-              Your encrypted report travels in the private message of a Zcash payment of 0.001 test ZEC. The Zcash chain
-              shows neither who pays, nor how much, nor the message. You need Noir Wallet in Testnet Mode, some test ZEC,
-              and a few minutes.
-            </p>
-          </div>
-        </form>
-        <ol class="progress" id="report-progress" aria-live="polite"></ol>
+        <p class="hint">Change a digit to see what a wrong report gets.</p>
+        <!-- part: form -->
       </section>
 
       <section class="step result" id="step-result" aria-live="polite" hidden></section>
+
+      <section aria-labelledby="title-use">
+        <h2 id="title-use">Use it with other people</h2>
+        <p>In the demo above, you play everybody. These pages are for one role each, on the same test networks:</p>
+        <div class="roles">
+          <a href="/team"><b>Teams</b> open a trap, with their own wallet.</a>
+          <a href="/partner"><b>Partners</b> lock a bond and read their version.</a>
+          <a href="/report"><b>Witnesses</b> report a leak, without any wallet.</a>
+        </div>
+      </section>
 
       <section aria-labelledby="title-reward">
         <h2 id="title-reward">Look inside a reward wallet</h2>
@@ -112,7 +95,7 @@
         <h2 id="title-real">Real or simulated in this demo</h2>
         <ul>
           <li><b>Real:</b> encryption, random numbers, comparison, bonds, transactions. Contract on BSC testnet.</li>
-          <li><b>Played by you:</b> the partners and the leak. Your browser creates the three partner accounts.</li>
+          <li><b>Played by you:</b> the partners and the leak. Your browser creates the three partner accounts. On the pages for <a href="/team">teams</a> and <a href="/partner">partners</a>, everyone uses its own wallet.</li>
           <li><b>One server account</b> plays the team, pays the three bonds, and relays the reports.</li>
           <li>
             <b>The 24 words are valid, but their Zcash wallet is empty.</b> Your browser makes new ones for every trap.

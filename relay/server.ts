@@ -29,7 +29,9 @@ createServer(async (request, response) => {
   if (url.pathname.startsWith('/api/')) {
     return answer(relay, request, response, request.socket.remoteAddress ?? '');
   }
-  const file = normalize(join(site, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)));
+  const path = decodeURIComponent(url.pathname);
+  // The pages have short addresses, as on the public site: /report is report.html.
+  const file = normalize(join(site, path === '/' ? 'index.html' : extname(path) === '' ? `${path}.html` : path));
   const content = file.startsWith(site + sep) ? await readFile(file).catch(() => undefined) : undefined;
   if (content === undefined) return void response.writeHead(404).end('Not found');
   response

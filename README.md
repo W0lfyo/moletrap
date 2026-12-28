@@ -23,7 +23,7 @@ The exact numbers go to everybody at the public announcement, when they are no l
 
 | What | Where |
 |---|---|
-| The site, no wallet needed | https://moletrap.vercel.app |
+| The site, no wallet needed | https://moletrap.vercel.app. With other people: a page for [teams](https://moletrap.vercel.app/team), [partners](https://moletrap.vercel.app/partner) and [witnesses](https://moletrap.vercel.app/report) |
 | Contract, BSC testnet | [`0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2`](https://testnet.bscscan.com/address/0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2), [source code, exact match](https://sourcify.dev/server/repo-ui/97/0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2) |
 | The whole flow, 11 transactions | [`evidence/full-flow.json`](evidence/full-flow.json): [the right report](https://testnet.bscscan.com/tx/0x6ab826fdeebe032e908a7af90de573de4a8902a2b76832670d98ba40ad932467), [the bond burned](https://testnet.bscscan.com/tx/0xe9dd9d455abe839a8d35d1d87c8531ce9e6af374acbc203fa6cff389e3f8edb3) |
 | A report sent from the site inside a ZEC payment, with Noir Wallet | [`evidence/zec-site.json`](evidence/zec-site.json): [the payment](https://testnet.zecblock.com/tx/3f86a772ad3176af072a39a53cfb6de51a3038489ba579a4b731f96262d9618c), [the report](https://testnet.bscscan.com/tx/0xc1ae3e7c357e376f052e6130373c0c2b4d4057205daeefafeb425fdc5d78ebfc), [the bond burned](https://testnet.bscscan.com/tx/0x098c597f97893ab384d6d6304d04fbfbee2bd51f44e5cae90a61cb8c0aab2637), [how it works](docs/zcash.md#1-the-report-travels-in-a-zec-payment) |
@@ -60,8 +60,8 @@ Each rule has tests that try to break it: [`test/Moletrap.test.ts`](test/Moletra
 | Part | Status |
 |---|---|
 | Encryption, random versions, comparison, bonds, burning, refunds | Real, on BSC testnet with the Zama testnet |
-| The people in the demo | The visitor plays the partners and the witness, with throwaway accounts made in the browser. One server account plays the team, pays the bonds in test BNB and relays |
-| The 24 words in the demo | Valid words, made in the browser for each trap. Their wallet is **empty** |
+| The people in the demo | The visitor plays the partners and the witness, with throwaway accounts made in the browser. One server account plays the team, pays the bonds in test BNB and relays. On the pages for teams and partners, nobody is played: each uses its own BNB Chain wallet |
+| The 24 words in the demo | Valid words, made in the browser for each trap. Their wallet is **empty**. On the team page, Noir Wallet fills it |
 | ZEC | Real, on the Zcash testnet. The demo sends a report inside a payment, with Noir Wallet and test ZEC. The site reads the money of a reward wallet live, on trap 7: it was filled by hand, then spent. See [`docs/zcash.md`](docs/zcash.md#how-the-site-reads-the-reward) |
 
 ## Limits

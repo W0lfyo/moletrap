@@ -29,5 +29,9 @@ export const collectPayments = () => call<{ sent: number }>('/api/zcash', {});
 /** The money in the reward wallet of a trap. `null` when the trap names no payment. */
 export const readReward = (trapId: number) => call<{ reward: RewardState | null }>(`/api/reward?trap=${trapId}`);
 
+/** The same, for a wallet just filled whose trap does not exist yet. `null` until the payment is in a block. */
+export const checkPayment = (body: { viewingKey: string; payment: string }) =>
+  call<{ reward: RewardState | null }>('/api/funded', body);
+
 export const settleReport = (body: { reportId: number; leaker: number; proof: Hex }) =>
   call<{ hash: Hex; seizedFrom: number | null }>('/api/settle', body);

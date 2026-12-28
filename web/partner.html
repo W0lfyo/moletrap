@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>For partners · Moletrap</title>
+    <meta name="description" content="Lock your bond and read your version of the secret, with your own wallet." />
+    <!-- part: head -->
+    <script type="module" src="/partner.js"></script>
+  </head>
+  <body>
+    <!-- part: nav -->
+    <header>
+      <h1>Your own copy.</h1>
+      <p class="lead">
+        A team shares a secret with you through Moletrap. Lock a bond, then read your version. Keep it to yourself, and the
+        bond comes back after the closing date.
+      </p>
+    </header>
+
+    <main>
+      <section class="step" aria-labelledby="title-find">
+        <h2 id="title-find"><span>1</span> Which trap?</h2>
+        <form id="find-trap" class="inline" novalidate>
+          <label>Trap number <input name="trap" inputmode="numeric" autocomplete="off" /></label>
+          <button type="submit">Open</button>
+        </form>
+        <p class="error" id="find-error" role="alert"></p>
+        <div id="trap-card" aria-live="polite"></div>
+      </section>
+
+      <section class="step" id="step-wallet" aria-labelledby="title-wallet" hidden>
+        <h2 id="title-wallet"><span>2</span> Your wallet</h2>
+        <p>Connect the BNB Chain account that you gave to the team.</p>
+        <div id="wallets"></div>
+        <p id="place" aria-live="polite"></p>
+      </section>
+
+      <section class="step" id="step-act" aria-labelledby="title-act" hidden>
+        <h2 id="title-act"><span>3</span> Your bond and your version</h2>
+        <div id="act"></div>
+        <ol class="progress" id="act-progress" aria-live="polite"></ol>
+        <div id="version" aria-live="polite"></div>
+      </section>
+
+      <section aria-labelledby="title-know">
+        <h2 id="title-know">Before you lock a bond</h2>
+        <ul>
+          <li>Your version differs a little from the real plan, by design. Everybody gets the exact plan at the public announcement.</li>
+          <li>You answer for your version, even if someone steals it. If it is reported, your bond is burned: nobody earns it.</li>
+          <li>Never confirm a number to anyone, even to another partner. Someone who knows two of your numbers only has 128 tries left for the third.</li>
+          <li>The team, the other partners and we cannot read your version. Enough of Zama's key holders together could.</li>
+          <li>The contract is not audited. Everything here runs on test networks, with test money.</li>
+        </ul>
+      </section>
+    </main>
+  </body>
+</html>

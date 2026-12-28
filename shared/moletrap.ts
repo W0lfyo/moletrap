@@ -13,6 +13,7 @@ export const moletrapAbi = parseAbi([
   'function settle(uint256 reportId, uint8 leaker, bytes decryptionProof)',
   'function refundBond(uint256 trapId, uint256 partner)',
   'function withdraw()',
+  'function credits(address account) view returns (uint256)',
   'function trapCount() view returns (uint256)',
   'function reportOf(bytes32 maskHandle) view returns (uint256 reportId)',
   'function getTrap(uint256 trapId) view returns (address team, uint256 deadline, uint256 bond, uint256 stake, uint256 openReports, uint256 partners, string rewardWallet)',
@@ -22,9 +23,6 @@ export const moletrapAbi = parseAbi([
   'event LeakReported(uint256 indexed trapId, uint256 indexed reportId, address indexed relay)',
   'event BondSeized(uint256 indexed trapId, uint256 indexed partner, uint256 amount)',
 ]);
-
-/** Where the contract stores its number of reports: it has no function for it. Checked by a test. */
-export const REPORT_COUNT_SLOT = '0x1';
 
 /** Same order as `BondStatus` in the contract. */
 export const BOND_STATUS = ['missing', 'posted', 'seized', 'refunded'] as const;

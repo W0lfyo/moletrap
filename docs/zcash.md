@@ -46,6 +46,17 @@ With words of a public chain, everyone could follow the reward from the wallet t
 
 So the witness is not invisible: the one address it moves the reward to can be read by all. It must be new, and used for nothing else.
 
+### How a team fills the reward
+
+The [team page](https://moletrap.vercel.app/team) does it in this order:
+
+1. The browser draws 24 new words, and computes their viewing key and address as Noir Wallet does (ZIP 32 and ZIP 316, in [`scripts/zcash/orchard.ts`](../scripts/zcash/orchard.ts)). The words never leave the page, except encrypted for the contract. The team saves them, to take its ZEC back if nobody reports.
+2. Noir Wallet pays that address. Without Noir Wallet, the page shows the address, and the team gives the number of its transaction.
+3. The relay finds the payment in a block and opens it with the viewing key.
+4. The team opens the trap with its own BNB Chain wallet. The public text of the trap holds the viewing key, the payment, and the name of the trap: `<uviewtest1…> <transaction> <name>`.
+
+So this page never writes a payment in a trap before the money is there.
+
 ### How the site reads the reward
 
 A browser cannot talk to a Zcash server, so the relay does it, with public data only: [`scripts/zcash/reward.ts`](../scripts/zcash/reward.ts).

@@ -7,6 +7,7 @@ import { describe, it } from 'node:test';
 import { artifacts } from 'hardhat';
 import {
   decodeFunctionData,
+  encodeEventTopics,
   encodeFunctionResult,
   toEventSelector,
   toFunctionSelector,
@@ -18,10 +19,11 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 
 import { createRelay } from '../relay/handler.ts';
 import type { ZecPayment } from '../relay/zcash.ts';
-import { WrongReward } from '../scripts/zcash/reward.ts';
+import { NotInBlock } from '../scripts/zcash/lightwalletd.ts';
+import { WrongReward, type Filled } from '../scripts/zcash/reward.ts';
 import { reportToMemo } from '../shared/memo.ts';
-import { FUNDED_BY_HAND, moletrapAbi, ZCASH } from '../shared/moletrap.ts';
-import { writeReward, type RewardState, type RewardWallet } from '../shared/reward.ts';
+import { FUNDED_BY_HAND, MOLETRAP, moletrapAbi, ZCASH } from '../shared/moletrap.ts';
+import { writeReward, type RewardState } from '../shared/reward.ts';
 import real from './zcash-coins.json' with { type: 'json' };
 
 const HANDLE = `0x${'11'.repeat(32)}`;
@@ -88,26 +90,37 @@ describe('relay, limits of the demo account', () => {
   };
 
   const report = { trapId: 39, leak: HANDLE, mask: HANDLE, proof: '0x01' };
-  type Network = { balance: bigint; deadlineIn: number };
+  type Network = { balance: bigint; deadlineIn: number; reports?: number };
   const openTrap = (network: Network, visitors?: string[]) => ask('/api/trap', trap, network, visitors);
   const sendReport = (network: Network, visitors?: string[]) => ask('/api/report', report, network, visitors);
 
   async function ask(path: string, body: object, network: Network, visitors = ['visitor'], between = () => {}, payments?: ZecPayment[]) {
-    const asked: bigint[] = [];
-    const answer = (method: string, params: [{ data: Hex }]) => {
+    const asked: (bigint | string)[] = [];
+    const answer = (method: string, params: [{ data: Hex; topics: Hex[]; fromBlock: Hex; toBlock: Hex }]) => {
       if (method === 'eth_getBalance') return `0x${network.balance.toString(16)}`;
       if (method === 'eth_gasPrice') return '0x5f5e100';
-      if (method === 'eth_getStorageAt') return `0x${(100).toString(16).padStart(64, '0')}`;
+      if (method === 'eth_blockNumber') return '0xf4240';
+      if (method === 'eth_getLogs') {
+        // Only the reports sent by this relay, over an hour of blocks.
+        const topics = encodeEventTopics({ abi: moletrapAbi, eventName: 'LeakReported', args: { relay: team } });
+        assert.deepEqual([...params[0].topics], topics);
+        assert.equal(BigInt(params[0].toBlock) - BigInt(params[0].fromBlock), 8_000n);
+        asked.push('reports of the last hour');
+        const place = { address: MOLETRAP, blockHash: HANDLE, blockNumber: '0x1', transactionHash: HANDLE, transactionIndex: '0x0', removed: false };
+        const [event] = topics;
+        return Array.from({ length: network.reports ?? 0 }, (_, i) => ({
+          ...place,
+          logIndex: `0x${i.toString(16)}`,
+          data: '0x',
+          topics: [event, HANDLE, HANDLE, topics[3]],
+        }));
+      }
       if (method !== 'eth_call') return undefined;
       const call = decodeFunctionData({ abi: moletrapAbi, data: params[0].data });
       if (call.functionName === 'trapCount') {
         return encodeFunctionResult({ abi: moletrapAbi, functionName: 'trapCount', result: 40n });
       }
       asked.push(call.args![0] as bigint);
-      if (call.functionName === 'getReport') {
-        const result = [7n, team, true, HANDLE as Hex, HANDLE as Hex] as const;
-        return encodeFunctionResult({ abi: moletrapAbi, functionName: 'getReport', result });
-      }
       const deadline = BigInt(Math.floor(Date.now() / 1000) + network.deadlineIn);
       return encodeFunctionResult({
         abi: moletrapAbi,
@@ -160,16 +173,14 @@ describe('relay, limits of the demo account', () => {
     assert.equal((await openTrap(network, [...greedy, 'calm'])).status, 400);
   });
 
-  it('stops at 60 reports an hour, and starts again when the trap of the 60th last one is closed', async () => {
-    const busy = await sendReport({ balance: 10n ** 18n, deadlineIn: 60 });
-    // The trap of this report, the 60th last report of 100, then its trap.
-    assert.deepEqual(busy.asked, [39n, 40n, 7n]);
-    assert.equal(busy.status, 503);
-    assert.match(busy.error, /Too many reports this hour/);
+  it('stops at 60 reports an hour, for the demo traps and for those that stay open for weeks', async () => {
+    for (const deadlineIn of [60, 30 * 86_400]) {
+      const busy = await sendReport({ balance: 10n ** 18n, deadlineIn, reports: 60 });
+      assert.deepEqual(busy.asked, [39n, 'reports of the last hour']);
+      assert.equal(busy.status, 503);
+      assert.match(busy.error, /Too many reports this hour/);
 
-    // Closed, or not a demo trap: a trap that stays open for days must not block the relay.
-    for (const deadlineIn of [-60, 86_400]) {
-      const calm = await sendReport({ balance: 10n ** 18n, deadlineIn });
+      const calm = await sendReport({ balance: 10n ** 18n, deadlineIn, reports: 59 });
       assert.equal(calm.status, 400);
       assert.match(calm.error, /The contract refuses this/);
     }
@@ -200,13 +211,15 @@ describe('relay, limits of the demo account', () => {
     const answer = await ask('/api/zcash', {}, { balance: 10n ** 18n, deadlineIn: -60 }, ['a', 'b'], undefined, paid);
     assert.equal(answer.status, 200);
     // Too small, then not a report: no call. The refusal of trap 3 does not stop trap 4, and the second visit asks nothing.
-    assert.deepEqual(answer.asked, [3n, 40n, 7n, 4n, 40n, 7n]);
+    const count = 'reports of the last hour';
+    assert.deepEqual(answer.asked, [3n, count, 4n, count]);
   });
 
   it('keeps a payment for later when too many reports were sent this hour', async () => {
-    const network = { balance: 10n ** 18n, deadlineIn: 60 };
+    const network = { balance: 10n ** 18n, deadlineIn: 60, reports: 60 };
     const answer = await ask('/api/zcash', {}, network, ['a', 'b'], undefined, [payment(3)]);
-    assert.deepEqual(answer.asked, [3n, 40n, 7n, 3n, 40n, 7n]);
+    const count = 'reports of the last hour';
+    assert.deepEqual(answer.asked, [3n, count, 3n, count]);
   });
 
   it('keeps a reserve for the traps already open', async () => {
@@ -221,7 +234,7 @@ describe('relay, reward of a trap', () => {
   const state: RewardState = { filled: '5', left: '5', payment: 'ab'.repeat(32), block: 1, checked: { block: 2, time: '' } };
   const wallet = { viewingKey: real.viewingKey, payment: state.payment };
 
-  async function ask(text: string, paths: string[], look: (wallet: RewardWallet) => () => Promise<RewardState>) {
+  async function ask(text: string, paths: string[], look: (wallet: Filled, most?: number) => () => Promise<RewardState>) {
     const server = createServer(async (request, response) => {
       let body = '';
       for await (const part of request) body += part;
@@ -249,16 +262,16 @@ describe('relay, reward of a trap', () => {
   }
 
   it('reads the wallet written in the trap, and makes one reader for a trap', async () => {
-    const made: RewardWallet[] = [];
-    const look = (wallet: RewardWallet) => (made.push(wallet), async () => state);
-    const [first] = await ask(writeReward(wallet), ['/api/reward?trap=3'], look);
+    const made: Filled[] = [];
+    const look = (wallet: Filled) => (made.push(wallet), async () => state);
+    const [first] = await ask(writeReward({ ...wallet, name: 'Launch of MOLE' }), ['/api/reward?trap=3'], look);
     assert.deepEqual(first.body.reward, state);
     assert.match(first.cache!, /s-maxage=60/);
     assert.deepEqual(made, [wallet]);
   });
 
   it('knows the payment of the trap that was filled by hand', async () => {
-    const made: RewardWallet[] = [];
+    const made: Filled[] = [];
     await ask(real.viewingKey, [`/api/reward?trap=${FUNDED_BY_HAND.trapId}`], (wallet) => (made.push(wallet), async () => state));
     assert.deepEqual(made, [{ viewingKey: real.viewingKey, payment: FUNDED_BY_HAND.payment }]);
   });
@@ -267,6 +280,8 @@ describe('relay, reward of a trap', () => {
     const unused = () => assert.fail('nothing to look at');
     const [empty, ...wrong] = await ask('Demo wallet', ['/api/reward?trap=3', '/api/reward', '/api/reward?trap=-1'], unused);
     assert.deepEqual(empty.body, { reward: null });
+    const [unfilled] = await ask(writeReward({ viewingKey: real.viewingKey, name: 'A try' }), ['/api/reward?trap=3'], unused);
+    assert.deepEqual(unfilled.body, { reward: null });
     for (const answer of wrong) assert.equal(answer.status, 400);
 
     const failing = (error: Error) => () => () => Promise.reject(error);
@@ -274,6 +289,22 @@ describe('relay, reward of a trap', () => {
     assert.deepEqual([bad.status, bad.cache, bad.body.error], [400, 'no-store', 'Nothing in this wallet.']);
     const [down] = await ask(writeReward(wallet), ['/api/reward?trap=3'], failing(new Error('socket')));
     assert.equal(down.status, 502);
+  });
+
+  it('checks a payment before the trap exists, and says when it is not in a block yet', async () => {
+    const check = async (look: (wallet: Filled, most?: number) => () => Promise<RewardState>, body: object = wallet) => {
+      const response = await createRelay({}, undefined, look)(post('/api/funded', body), 'visitor');
+      return [response.status, await response.json()];
+    };
+    const asked: unknown[] = [];
+    assert.deepEqual(await check((...args) => (asked.push(args), async () => state)), [200, { reward: state }]);
+    // Only recent blocks: this question must not cost minutes of reading.
+    assert.deepEqual(asked, [[wallet, 5_000]]);
+    assert.deepEqual(await check(() => () => Promise.reject(new NotInBlock())), [200, { reward: null }]);
+    assert.deepEqual(await check(() => () => Promise.reject(new WrongReward('Nothing.'))), [400, { error: 'Nothing.' }]);
+    for (const body of [{}, { ...wallet, payment: '-' }, { ...wallet, viewingKey: 'uview1' }]) {
+      assert.equal((await check(() => assert.fail('nothing to look at'), body))[0], 400);
+    }
   });
 
   it('answers 30 looks a minute for a visitor', async () => {

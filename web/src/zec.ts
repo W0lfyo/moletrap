@@ -1,7 +1,7 @@
 // Noir Wallet, through its official package. Loaded only when the witness chooses to pay in ZEC.
 import { detectProvider, ZcashClient } from '@noir-wallet/sdk/chains/zcash';
 
-export type ZecTransfer = { to: string; amount: string; memo: string };
+export type ZecTransfer = { to: string; amount: string; memo?: string };
 
 /** Asks Noir Wallet for access. Undefined when this browser does not have it. */
 export async function connectWallet() {

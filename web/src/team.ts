@@ -1,0 +1,277 @@
+// The page of a team: write the secret, fill the reward with Noir Wallet, open the trap, follow it.
+import { formatEther, getAddress, isAddress, parseEther, parseEventLogs, type Address } from 'viem';
+
+import { testWalletOf } from '../../scripts/zcash/orchard.ts';
+import { formatOpening, parseLeak, parseOpening } from '../../shared/leak.ts';
+import { DEMO, moletrapAbi } from '../../shared/moletrap.ts';
+import { MAX_NAME, writeReward } from '../../shared/reward.ts';
+import { newWords, packPlan, wordsToReward } from '../../shared/secret.ts';
+import { getPartners, getTrap } from './chain.ts';
+import { checkPayment } from './relay.ts';
+import { showReward } from './reward.ts';
+import { askedTrap, bnb, describe } from './trap.ts';
+import { $, copyButton, el, messageOf, show, step, txLink, zec, zecLink } from './ui.ts';
+import { askWallet, type BnbWallet } from './wallets.ts';
+import { byHand, wordList } from './witness.ts';
+import { encryptPair, zama } from './zama.ts';
+
+type Rules = { name: string; plan: bigint; partners: Address[]; bond: bigint; value: bigint; deadline: bigint };
+type Reward = { words: string; viewingKey: string; address: string; payment?: string; amount?: string };
+let wallet: BnbWallet | undefined;
+let rules: Rules | undefined;
+let reward: Reward | undefined;
+let opened = false;
+
+const field = (form: string, name: string) =>
+  ($<HTMLFormElement>(form).elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement).value.trim();
+
+/** "0.0002" or "0,0002". Undefined when it is not an amount above zero. */
+function amountOf(text: string, decimals: number): string | undefined {
+  const match = /^(\d{1,9})(?:[.,](\d+))?$/.exec(text);
+  if (match === null || (match[2] ?? '').length > decimals || Number(text.replace(',', '.')) === 0) return undefined;
+  return `${match[1]}.${match[2] ?? '0'}`;
+}
+
+/** Reads the form, or says in words what is wrong. */
+function readRules(): Rules {
+  const name = field('plan-form', 'name').replace(/\s+/g, ' ');
+  if (name === '' || name.length > MAX_NAME || /\p{C}/u.test(name)) throw new Error(`Give the trap a name of ${MAX_NAME} letters at most.`);
+
+  const plan = parseLeak({ price: field('plan-form', 'price'), opening: field('plan-form', 'opening'), supply: field('plan-form', 'supply') });
+  if (Array.isArray(plan)) {
+    const names = { price: 'the price (like 0.042)', opening: 'the opening (like 2027-01-20 14:00)', supply: 'the tokens (like 1,000,000)' };
+    throw new Error(`Please check ${plan.map((part) => names[part]).join(', ')}.`);
+  }
+
+  const accounts = field('plan-form', 'partners').split(/[\s,;]+/).filter((text) => text !== '');
+  const wrong = accounts.find((text) => !isAddress(text));
+  if (wrong !== undefined) throw new Error(`This is not a BNB Chain account: ${wrong.slice(0, 50)}`);
+  const partners = accounts.map((text) => getAddress(text));
+  if (partners.length < 2 || partners.length > 20) throw new Error('A trap needs from 2 to 20 partners.');
+  if (new Set(partners).size < partners.length) throw new Error('The same account is written twice.');
+
+  const [bond, value] = ['bond', 'value'].map((name) => amountOf(field('plan-form', name), 18)).map((text) => text && parseEther(text));
+  if (!bond || !value) throw new Error('Please check the bond and the value of the reward (like 0.0002).');
+  if (bond < 2n * value) throw new Error('The bond must be at least twice the value of the reward.');
+  // The stake of a report, as the contract computes it. The free relay pays it for the witness.
+  const stake = (10n * BigInt(partners.length) * (bond + value)) / 2n ** 21n + 1n;
+  if (stake > DEMO.bond) {
+    const most = (DEMO.bond * 2n ** 21n) / (10n * BigInt(partners.length));
+    throw new Error(`Too high for our free relay: bond and reward together must stay under ${Math.floor(Number(formatEther(most)) * 100) / 100} test BNB.`);
+  }
+
+  const closing = parseOpening(field('plan-form', 'closing'));
+  if (closing === undefined) throw new Error('Please check the closing date (like 2027-01-31 23:59).');
+  if (closing * 60_000 < Date.now() + 10 * 60_000) throw new Error('The trap must close at least 10 minutes from now.');
+  return { name, plan: packPlan(plan), partners, bond, value, deadline: BigInt(closing * 60) };
+}
+
+$('plan-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  try {
+    rules = readRules();
+  } catch (error) {
+    $('plan-error').textContent = (error as Error).message;
+    return;
+  }
+  $('plan-error').textContent = '';
+  // Going back to the form keeps the same wallet: it may already hold money.
+  if (reward === undefined) {
+    const words = newWords();
+    reward = { words, ...testWalletOf(words) };
+    $('new-words').replaceChildren(wordList(words), copyButton('Copy the 24 words', words));
+  }
+  if (reward.payment === undefined) show('step-fill');
+  else readyToOpen();
+});
+
+/** Nothing is paid, and no trap opens, before the team has its words. */
+function wordsAreKept() {
+  const kept = $<HTMLInputElement>('words-kept').checked;
+  $('fill-error').textContent = kept ? '' : 'Save the 24 words first, then tick the box above.';
+  return kept;
+}
+
+$('fill-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!wordsAreKept()) return;
+  const amount = amountOf(field('fill-form', 'amount'), 8);
+  if (amount === undefined) {
+    $('fill-error').textContent = 'Please check the amount (like 0.01).';
+    return;
+  }
+  lockFill(true);
+  $('fill-progress').replaceChildren();
+  $('paid-form').hidden = true;
+  try {
+    const transfer = { to: reward!.address, amount };
+    const noir = await step(
+      'fill-progress',
+      'Connecting Noir Wallet: answer in its window',
+      async () => (await import('./zec.ts')).connectWallet(),
+      (found) => [found ? 'Noir Wallet is connected, on the test network.' : 'Noir Wallet is not in this browser: pay by hand, from a Zcash testnet wallet.'],
+    );
+    if (noir === undefined) {
+      $('fill-progress').append(el('li', {}, 'Send this, then give the number of the transaction below:', byHand(transfer)));
+      $('paid-form').hidden = false;
+      lockFill(false);
+      return;
+    }
+    const payment = await step(
+      'fill-progress',
+      `Paying ${amount} test ZEC: confirm in Noir Wallet`,
+      () => noir.pay(transfer),
+      (id) => ['Paid: ', zecLink(id)],
+    );
+    // From here, a second payment would be money lost for this trap. If the search fails, the number can be checked again.
+    ($<HTMLFormElement>('paid-form').elements.namedItem('payment') as HTMLInputElement).value = payment;
+    await arrived(payment);
+  } catch {
+    // The failed step is already on screen.
+    const paid = field('paid-form', 'payment') !== '';
+    $('paid-form').hidden = !paid;
+    lockFill(paid);
+  }
+});
+
+$('paid-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const payment = field('paid-form', 'payment').toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(payment)) {
+    $('fill-error').textContent = 'The number of a Zcash transaction has 64 characters.';
+    return;
+  }
+  $('fill-error').textContent = '';
+  const button = $<HTMLFormElement>('paid-form').querySelector('button')!;
+  button.disabled = true;
+  await arrived(payment).catch(() => undefined);
+  button.disabled = false;
+});
+
+const lockFill = (disabled: boolean) => {
+  for (const id of ['fill', 'skip-fill']) $<HTMLButtonElement>(id).disabled = disabled;
+};
+
+/** Waits for the block, then checks that this payment really filled the wallet. */
+async function arrived(payment: string) {
+  const { viewingKey } = reward!;
+  const start = Date.now();
+  const waiting = 'Waiting for a Zcash block to take the payment, usually one or two minutes. Keep this page open.';
+  const state = await step(
+    'fill-progress',
+    waiting,
+    async (say) => {
+      while (Date.now() < start + 15 * 60_000) {
+        const { reward } = await checkPayment({ viewingKey, payment });
+        if (reward !== null) return reward;
+        say(`${waiting} ${Math.round((Date.now() - start) / 1000)} seconds so far.`);
+        await new Promise((resolve) => setTimeout(resolve, 10_000));
+      }
+      throw new Error('This payment is not in a block yet. Check its number, then try again.');
+    },
+    ({ left, block }) => [`${zec(left)} in the reward wallet, block ${block.toLocaleString('en-US')}.`],
+  );
+  reward = { ...reward!, payment, amount: zec(state.left) };
+  $('paid-form').hidden = true;
+  lockFill(true);
+  readyToOpen();
+}
+
+$('skip-fill').addEventListener('click', () => {
+  if (wordsAreKept()) readyToOpen();
+});
+
+function readyToOpen() {
+  const { name, partners, bond, deadline } = rules!;
+  $('open-summary').textContent =
+    `${name}: ${partners.length} partners, a bond of ${bnb(bond)} each, open until ${formatOpening(Number(deadline) / 60)} UTC. ` +
+    (reward!.amount ? `Reward: ${reward!.amount}.` : 'The reward wallet is empty.');
+  $<HTMLButtonElement>('open-trap').disabled = false;
+  $('open-progress').replaceChildren();
+  show('step-open');
+}
+
+$('open-trap').addEventListener('click', async () => {
+  const button = $<HTMLButtonElement>('open-trap');
+  button.disabled = true;
+  $('open-progress').replaceChildren();
+  try {
+    const { name, plan, partners, bond, value, deadline } = rules!;
+    const { words, viewingKey, payment } = reward!;
+    const input = await step('open-progress', 'Encrypting the secret and the 24 words in this page', () =>
+      encryptPair(wallet!.address, plan, wordsToReward(words)),
+    );
+    const receipt = await step(
+      'open-progress',
+      'Opening the trap: confirm in your wallet',
+      () =>
+        wallet!.send({
+          functionName: 'createTrap',
+          args: [partners, bond, value, deadline, writeReward({ viewingKey, payment, name }), input.first, input.second, input.proof],
+        }),
+      ({ transactionHash }) => ['The trap is open: ', txLink(transactionHash)],
+    );
+    const [event] = parseEventLogs({ abi: moletrapAbi, eventName: 'TrapCreated', logs: receipt.logs });
+    opened = true;
+    const id = Number(event.args.trapId);
+    history.replaceState(null, '', `/team?trap=${id}`);
+    await follow(id);
+  } catch {
+    // The failed step is already on screen.
+    button.disabled = opened;
+  }
+});
+
+// Leaving now would lose the words of a wallet that holds money, or a secret already typed.
+addEventListener('beforeunload', (event) => {
+  if (reward !== undefined && !opened) event.preventDefault();
+});
+
+const STATUS = {
+  missing: 'has not locked its bond yet',
+  posted: 'has locked its bond',
+  seized: 'was the mole: its bond is burned',
+  refunded: 'got its bond back',
+};
+
+/** What a team looks at after opening its trap. */
+async function follow(id: number) {
+  const trap = await getTrap(id);
+  const partners = await getPartners(trap);
+  $('trap-card').replaceChildren(...describe(trap));
+  void showReward($('reward'), id);
+  const share = (text: string, page: string) => {
+    const address = `${location.origin}/${page}?trap=${id}`;
+    return el('p', {}, text, el('br'), el('a', { href: address }, address), ' ', copyButton('Copy', address, 'second small'));
+  };
+  $('links').replaceChildren(share('To your partners, to lock their bond and read their version:', 'partner'), share('To everybody, to report a leak:', 'report'));
+  $('partners').replaceChildren(
+    ...partners.map(({ number, account, status }) => el('li', {}, `Partner ${number} ${STATUS[status]}. `, el('span', { className: 'number' }, account))),
+  );
+  $('make').hidden = true;
+  $('follow').hidden = false;
+  scrollTo({ top: 0 });
+}
+const followAgain = (id: number) =>
+  follow(id).then(
+    () => ($('follow-error').textContent = ''),
+    (error: unknown) => {
+      $('make').hidden = true;
+      $('follow').hidden = false;
+      $('follow-error').textContent = messageOf(error);
+    },
+  );
+$('refresh').addEventListener('click', () => void followAgain(askedTrap()!));
+
+const asked = askedTrap();
+if (asked !== undefined) {
+  void followAgain(asked);
+} else {
+  ($<HTMLFormElement>('plan-form').elements.namedItem('closing') as HTMLInputElement).value = formatOpening(Math.floor(Date.now() / 60_000) + 7 * 24 * 60);
+  askWallet((connected) => {
+    wallet = connected;
+    show('step-plan');
+    // Zama takes a second or two to load: start early. If it fails, the last step tries again.
+    zama().catch(() => undefined);
+  });
+}

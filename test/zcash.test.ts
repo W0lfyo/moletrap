@@ -144,9 +144,13 @@ describe('Money in a reward wallet, with real payments of the Zcash testnet', ()
   });
 
   it('reads the wallet of a trap, and ignores any other text', () => {
-    const wallet = { viewingKey: real.viewingKey, payment: 'ab'.repeat(32) };
-    assert.deepEqual(readRewardText(writeReward(wallet)), wallet);
-    for (const text of ['', 'Demo wallet, never funded', real.viewingKey, `${writeReward(wallet)} `, wallet.payment]) {
+    const payment = 'ab'.repeat(32);
+    const wallet = { viewingKey: real.viewingKey, payment };
+    for (const each of [wallet, { ...wallet, name: 'Launch of MOLE 🐀, price é' }, { viewingKey: real.viewingKey, name: 'A try' }]) {
+      assert.deepEqual(readRewardText(writeReward(each)), each);
+    }
+    const strange = ['x'.repeat(61), 'two\nlines', 'hidden \u202e text'].map((name) => writeReward({ ...wallet, name }));
+    for (const text of ['', 'Demo wallet, never funded', real.viewingKey, `${writeReward(wallet)} `, payment, ...strange]) {
       assert.equal(readRewardText(text), undefined);
     }
   });

@@ -12,7 +12,8 @@ import { createRelay } from '../../relay/handler.ts';
 import { memoToReport, reportToMemo } from '../../shared/memo.ts';
 import { DEMO, MOLETRAP } from '../../shared/moletrap.ts';
 import { newMask, newWords, packPlan, rewardToWords, wordsToReward } from '../../shared/secret.ts';
-import { chain, contract, encryptPair, readReport, readVersion } from '../../web/src/zama.ts';
+import { chain, contract } from '../../web/src/chain.ts';
+import { encryptPair, readReport, readVersion } from '../../web/src/zama.ts';
 import { fetchTransaction } from '../zcash/lightwalletd.ts';
 import { incomingKey, parseViewingKey, receivedIn } from '../zcash/orchard.ts';
 
@@ -46,7 +47,7 @@ async function prepare() {
     proof: input.proof,
   });
   const [, , , version] = await chain.readContract({ ...contract, functionName: 'getPartner', args: [BigInt(trapId), BigInt(MOLE)] });
-  const leak = await readVersion(partners[MOLE - 1], version);
+  const leak = await readVersion({ address: partners[MOLE - 1].address, signer: partners[MOLE - 1] }, version);
 
   const mask = newMask();
   const report = await encryptPair(address, leak, mask);

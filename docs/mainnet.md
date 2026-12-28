@@ -9,8 +9,8 @@ Today everything runs on test networks. This is what stands between Moletrap and
 | An independent audit | Not done. Needed before any real bond |
 | Limits per trap | 20 partners use 3.8 of the 20 million computing units (HCU) that Zama allows in a transaction |
 | The relay | One server today, paid by us. See below |
-| The pages | The site plays all the roles. A real team, a real partner and a real witness each need their own page, with the team and its partners using their own wallets |
-| The Zcash wallet | The 24 words work the same with real ZEC. The team fills the wallet from any Zcash wallet |
+| The pages | Done on the test networks: a team opens a trap and a partner locks its bond, each with its own wallet, and a witness reports without one. Missing for real use: a way for a team to prove that a trap is its own. Today, a witness compares an address |
+| The Zcash wallet | The 24 words work the same with real ZEC. The team page makes the wallet and fills it, on testnet. For real money, a team would rather make these words offline |
 
 ## Who pays
 

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 
 import type { Address } from 'viem';
 
-import { chain, contract } from '../../web/src/zama.ts';
+import { chain, contract } from '../../web/src/chain.ts';
 import type { Disclosure } from './orchard.ts';
 
 const read = (file: string) => JSON.parse(readFileSync(`evidence/${file}.json`, 'utf8'));

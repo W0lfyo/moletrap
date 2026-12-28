@@ -1,25 +1,17 @@
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
-import { formatEther, formatUnits, toHex, type Hex } from 'viem';
+import { formatEther } from 'viem';
 
 import fullFlow from '../../evidence/full-flow.json' with { type: 'json' };
-import { formatOpening, formatPrice, formatSupply, parseLeak } from '../../shared/leak.ts';
-import { reportToMemo, type Report } from '../../shared/memo.ts';
-import { DEMO, EXPLORER, FUNDED_BY_HAND, MOLETRAP, ZCASH } from '../../shared/moletrap.ts';
-import {
-  newMask,
-  newWords,
-  packPlan,
-  rewardToWords,
-  unpackPlan,
-  wordsToReward,
-  type LaunchPlan,
-} from '../../shared/secret.ts';
-import { collectPayments, openTrap, relayInfo, sendReport, settleReport } from './relay.ts';
-import { forgetReports, keepReport, keptReports, type KeptReport } from './reports.ts';
+import { formatOpening, formatPrice, formatSupply } from '../../shared/leak.ts';
+import { DEMO, EXPLORER, FUNDED_BY_HAND, MOLETRAP } from '../../shared/moletrap.ts';
+import { newWords, packPlan, unpackPlan, wordsToReward, type LaunchPlan } from '../../shared/secret.ts';
+import { chain, contract } from './chain.ts';
+import { openTrap, relayInfo } from './relay.ts';
+import { forgetReports, keptReports } from './reports.ts';
 import { showReward } from './reward.ts';
-import { $, el, link, show, step, txLink, zecLink } from './ui.ts';
-import { chain, contract, encryptPair, findReport, readReport, readVersion, zama } from './zama.ts';
-import type { Wallet } from './zec.ts';
+import { $, el, link, show, step, txLink } from './ui.ts';
+import { clearReport, connectReports, LOSE_WORDS } from './witness.ts';
+import { encryptPair, readVersion, zama } from './zama.ts';
 
 const PLAN: LaunchPlan = { price: 42_000, opening: Date.UTC(2027, 0, 20, 14) / 60_000, supply: 1_000_000 };
 
@@ -108,6 +100,7 @@ const holes = () => [...$('holes').children] as HTMLButtonElement[];
 
 async function leakFrom(partner: number) {
   const current = trap!;
+  const key = current.keys[partner - 1];
   holes().forEach((hole) => (hole.disabled = true));
   $('mole-progress').replaceChildren();
   try {
@@ -120,7 +113,7 @@ async function leakFrom(partner: number) {
           functionName: 'getPartner',
           args: [BigInt(current.id), BigInt(partner)],
         });
-        return unpackPlan(await readVersion(current.keys[partner - 1], handle));
+        return unpackPlan(await readVersion({ address: key.address, signer: key }, handle));
       },
       () => [`Partner ${partner} has read its version, and leaks it.`],
     );
@@ -139,249 +132,45 @@ async function leakFrom(partner: number) {
     for (const field of ['price', 'opening', 'supply'] as const) {
       (form.elements.namedItem(field) as HTMLInputElement).value = leak[field];
     }
-    freeze(false);
-    $('report-progress').replaceChildren();
+    clearReport();
     show('step-report');
   } catch {
     holes().forEach((hole) => (hole.disabled = false));
   }
 }
 
-// Step 3. The witness encrypts the leak with a new mask. The relay sends it without being able to read it.
-$('report-form').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const fields = new FormData(event.target as HTMLFormElement);
-  const leak = parseLeak({
-    price: String(fields.get('price')),
-    opening: String(fields.get('opening')),
-    supply: String(fields.get('supply')),
-  });
-  if (Array.isArray(leak)) {
-    const names = { price: 'the price (like 1.25)', opening: 'the opening (like 2026-05-31 09:30)', supply: 'the tokens (like 250,000)' };
-    $('form-error').textContent = `Please check ${leak.map((field) => names[field]).join(' and ')}. All three are needed.`;
-    return;
-  }
-  $('form-error').textContent = '';
-  const inZec = event.submitter?.id === 'pay-report';
-  const mine = ++attempt;
-  freeze(true);
-  $('step-result').hidden = true;
-  $('report-progress').replaceChildren();
-  try {
-    await report(trap!, leak, inZec);
-  } catch {
-    // The failed step is already on screen.
-  }
-  if (mine === attempt) freeze(false);
-});
-/** Goes up with each report: a new one ends the wait for the payment of the last one. */
-let attempt = 0;
-const freeze = (disabled: boolean) => {
-  for (const id of ['send-report', 'pay-report']) $<HTMLButtonElement>(id).disabled = disabled;
-};
-
-async function report(current: Trap, leak: LaunchPlan, inZec: boolean) {
-  const mask = newMask();
-  const { relay } = await relayInfo();
-  const wallet = inZec
-    ? await step(
-        'report-progress',
-        'Connecting Noir Wallet: answer in its window',
-        async () => (await import('./zec.ts')).connectWallet(),
-        (found) => [found ? 'Noir Wallet is connected, on the test network.' : 'Noir Wallet is not in this browser: you will pay by hand.'],
-      )
-    : undefined;
-  const input = await step('report-progress', 'Encrypting your report', () => encryptPair(relay, packPlan(leak), mask));
-  // Only this mask opens the answer. Kept before sending, so closing the page never loses the reward.
-  keepReport({ trapId: current.id, mask: toHex(mask, { size: 32 }), maskHandle: input.second, paidInZec: inZec });
-  const sealed = { trapId: current.id, leak: input.first, mask: input.second, proof: input.proof };
-  const reportId = inZec
-    ? await payReport(sealed, wallet)
-    : await step(
-        'report-progress',
-        'The relay sends it and pays the gas',
-        () => sendReport(sealed),
-        ({ hash }) => ['Sent, still encrypted: ', txLink(hash)],
-      ).then((sent) => sent.reportId);
-  const result = await step('report-progress', 'The contract compares it with every version, encrypted', () =>
-    readReport(reportId),
-  );
-  // The words first: they are already readable, even if the last step fails.
-  const bondIs = showResult(result, rewardToWords(result.maskedAnswer ^ mask), 'pending');
-  try {
-    const { seizedFrom } = await step(
-      'report-progress',
-      'Writing the result on chain',
-      () => settleReport({ reportId, leaker: result.leaker, proof: result.proof }),
-      ({ hash }) => ['The result is on chain: ', txLink(hash)],
-    );
-    bondIs(seizedFrom === null ? 'before' : 'now');
-  } catch {
-    bondIs('failed');
-  }
-}
-
-/** The other way: the encrypted report travels in the private message of a Zcash payment. The relay finds it there. */
-async function payReport(sealed: Report, wallet: Wallet | undefined): Promise<number> {
-  const transfer = { to: ZCASH.address, amount: formatUnits(ZCASH.price, 8), memo: reportToMemo(sealed) };
-  if (wallet) {
-    await step(
-      'report-progress',
-      `Paying ${transfer.amount} test ZEC with your report inside: confirm in Noir Wallet`,
-      () => wallet.pay(transfer),
-      (id) => ['Paid, with your report inside: ', zecLink(id)],
-    );
-  } else {
-    $('report-progress').append(paymentByHand(transfer));
-  }
-  // The wait is long: the witness can change its mind and report without paying.
-  freeze(false);
-  const reportId = await step(
-    'report-progress',
-    WAITING,
-    (say) => arrival(sealed.mask, say),
-    () => ['The relay found a payment, and sent the report inside it to the contract.'],
-  );
-  freeze(true);
-  return reportId;
-}
-
-function paymentByHand(transfer: Record<'to' | 'amount' | 'memo', string>) {
-  const names = { to: 'Address', amount: 'Amount in test ZEC', memo: 'Message' } as const;
-  const lines = (['to', 'amount', 'memo'] as const).flatMap((part) => {
-    const copy = el('button', { type: 'button', className: 'second small' }, 'Copy');
-    copy.addEventListener('click', async () => {
-      const copied = await navigator.clipboard.writeText(transfer[part]).then(() => true, () => false);
-      copy.textContent = copied ? 'Copied' : 'Select the text';
-    });
-    return [el('dt', {}, names[part], ' ', copy), el('dd', { className: 'number' }, transfer[part])];
-  });
-  return el('li', {}, 'Send this from the private balance of a Zcash testnet wallet, with the whole message:', el('dl', { className: 'by-hand' }, ...lines));
-}
-
-const WAITING = 'Waiting for a Zcash block to take the payment, usually one or two minutes. Keep this page open.';
-
-/** Waits until the report is on BSC testnet. The browser looks there itself: the relay cannot pretend. */
-async function arrival(maskHandle: Hex, say: (text: string) => void): Promise<number> {
-  const start = Date.now();
-  const mine = attempt;
-  let problem = new Error('The payment has not arrived. If you paid, reload this page in a few minutes: it keeps your mask.');
-  while (Date.now() < start + 15 * 60_000) {
-    await collectPayments().catch((error: Error) => (problem = error));
-    const reportId = await findReport(maskHandle).catch(() => undefined);
-    if (mine !== attempt) throw new Error('Replaced by a newer report.');
-    if (reportId !== undefined) return reportId;
-    say(`${WAITING} ${Math.round((Date.now() - start) / 1000)} seconds so far.`);
-    await new Promise((resolve) => setTimeout(resolve, 10_000));
-  }
-  throw problem;
-}
-
-// Back after closing the page: the masks kept in this browser open the answers written on chain.
-async function reopen(kept: KeptReport): Promise<Parameters<typeof showResult> | undefined> {
-  const reportId = await findReport(kept.maskHandle);
-  if (reportId === undefined) return undefined;
-  const result = await readReport(reportId);
-  const settled =
-    result.settled ||
-    (await settleReport({ reportId, leaker: result.leaker, proof: result.proof }).then(() => true, () => false));
-  return [result, rewardToWords(result.maskedAnswer ^ BigInt(kept.mask)), settled ? 'before' : 'failed'];
-}
-
-if (keptReports().length > 0) $('step-kept').hidden = false;
-$('read-kept').addEventListener('click', async () => {
-  const button = $<HTMLButtonElement>('read-kept');
-  button.disabled = true;
-  $('kept-progress').replaceChildren();
-  try {
-    const answers = await step('kept-progress', 'Reading the answer on chain', async () => {
-      const paidInZec = keptReports().some((kept) => kept.paidInZec);
-      if (paidInZec) await collectPayments().catch(() => undefined);
-      const all = (await Promise.all(keptReports().map(reopen))).filter((answer) => answer !== undefined);
-      if (all.length === 0) {
-        throw new Error(
-          paidInZec
-            ? 'Your report is not on chain yet. If you paid less than an hour ago, try again in a minute.'
-            : 'Your report never reached the chain. You can delete it and start again.',
-        );
-      }
-      return all;
-    });
-    showResult(...(answers.find(([, words]) => words !== undefined) ?? answers[answers.length - 1]));
-  } catch {
-    // The failed step is already on screen.
-  }
-  button.disabled = false;
-});
-$('forget-kept').addEventListener('click', () => {
-  if (!confirm(LOSE_WORDS)) return;
-  forgetReports();
-  $('step-kept').hidden = true;
-  $('step-result').hidden = true;
-});
-
-const LOSE_WORDS = 'Delete the mask of your report? If it won the 24 words, nobody can ever read them again.';
-
-/** What happened to the bond of the mole. */
-const BOND_NEWS = {
-  pending: 'Its bond is burned as soon as the result is written on chain.',
-  now: `Its bond of ${formatEther(DEMO.bond)} test BNB is burned: the team does not earn it. The versions of the others stay secret.`,
-  before: 'Its bond is burned. The versions of the others stay secret.',
-  failed: 'The result is not written on chain yet, so its bond is not burned yet. Anyone can still write it.',
-};
-
-function showResult(
-  { leaker, maskedAnswer }: { leaker: number; maskedAnswer: bigint },
-  words: string | undefined,
-  news: keyof typeof BOND_NEWS,
-) {
-  const bond = el('p', {}, BOND_NEWS[news]);
-  const again = el('button', { type: 'button', className: 'second' }, 'Start again with a new trap');
-  again.addEventListener('click', () => {
-    if (words === undefined || confirm(LOSE_WORDS)) restart();
-  });
-  const lines: Node[] = [];
-
-  if (leaker === 0) {
-    lines.push(
-      el('p', { className: 'big' }, 'This version belongs to nobody.'),
-      el('p', {}, 'No bond moves, no reward, and the stake of the report is lost.', found ? '' : ' The mole is still hidden.'),
-    );
-  } else {
+// Step 3. The visitor becomes the witness.
+connectReports({
+  trap: () => ({ id: trap!.id, bond: DEMO.bond }),
+  aboutReward: '(Empty in this demo.)',
+  more: (leaker, words) => {
+    if (leaker === 0) return found ? [] : [el('p', {}, 'The mole is still hidden.')];
+    // Without a mole on screen, this is the answer to an older report.
+    if (mole === undefined) return [];
+    if (leaker !== mole) return [el('p', { className: 'error' }, 'Unexpected result.')];
     found = true;
     holes()[leaker - 1]?.classList.add('out');
-    lines.push(el('p', { className: 'big' }, `Partner ${leaker} is the mole.`), bond);
-    if (words === undefined) {
-      lines.push(el('p', {}, 'You were right, but the reward only goes to the first witness. No words this time.'));
-    } else {
-      const copy = el('button', { type: 'button', className: 'second' }, 'Copy the 24 words');
-      copy.addEventListener('click', async () => {
-        const copied = await navigator.clipboard.writeText(words).then(() => true, () => false);
-        copy.textContent = copied ? 'Copied' : 'Copy failed: select the words';
-      });
-      lines.push(
-        el('p', {}, el('b', {}, 'Your reward: the 24 words of a Zcash wallet.'), ' (Empty in this demo.)'),
-        el('ol', { className: 'words' }, ...words.split(' ').map((word) => el('li', {}, word))),
-        copy,
-        el('p', {}, 'Only this browser can read them. This is all the public sees:'),
-        el('p', { className: 'number' }, toHex(maskedAnswer, { size: 32 })),
-      );
-      if (trap) lines.push(el('p', { className: 'hint' }, 'Send the same report again: the contract gives the reward only once.'));
-    }
-  }
-  if (mole !== undefined && leaker !== 0 && leaker !== mole) lines.push(el('p', { className: 'error' }, 'Unexpected result.'));
-  $('step-result').replaceChildren(...lines, el('div', { className: 'actions' }, again));
-  show('step-result');
-  return (now: keyof typeof BOND_NEWS) => (bond.textContent = BOND_NEWS[now]);
-}
+    if (words === undefined) return [];
+    return [el('p', { className: 'hint' }, 'Send the same report again: the contract gives the reward only once.')];
+  },
+  buttons: (words) => {
+    const again = el('button', { type: 'button', className: 'second' }, 'Start again with a new trap');
+    again.addEventListener('click', () => {
+      if (trap === undefined || words === undefined || confirm(LOSE_WORDS)) restart();
+    });
+    return [again];
+  },
+});
 
 function restart() {
-  attempt++;
+  // Only this demo trap: a report about another one keeps its mask.
+  if (trap) forgetReports(trap.id);
   trap = undefined;
   mole = undefined;
   found = false;
-  forgetReports();
-  for (const id of ['step-kept', 'step-mole', 'step-report', 'step-result']) $(id).hidden = true;
+  clearReport();
+  for (const id of ['step-mole', 'step-report']) $(id).hidden = true;
+  $('step-kept').hidden = keptReports().length === 0;
   $('trap-progress').replaceChildren();
   $<HTMLButtonElement>('set-trap').disabled = false;
   show('step-trap');

@@ -16,9 +16,10 @@ import { nonceManager, privateKeyToAccount } from 'viem/accounts';
 import { bscTestnet } from 'viem/chains';
 
 import { memoToReport, type Report } from '../shared/memo.ts';
-import { rewardReader, WrongReward } from '../scripts/zcash/reward.ts';
-import { DEMO, FUNDED_BY_HAND, MOLETRAP, moletrapAbi, REPORT_COUNT_SLOT, ZCASH } from '../shared/moletrap.ts';
-import { readRewardText, writeReward, type RewardState } from '../shared/reward.ts';
+import { NotInBlock } from '../scripts/zcash/lightwalletd.ts';
+import { rewardReader, WrongReward, type Filled } from '../scripts/zcash/reward.ts';
+import { DEMO, FUNDED_BY_HAND, MOLETRAP, moletrapAbi, ZCASH } from '../shared/moletrap.ts';
+import { readRewardText, type RewardState } from '../shared/reward.ts';
 import { zecPayments, type ZecPayment } from './zcash.ts';
 
 /** The usual price is 0.1 gwei. Above ten times that, the relay waits rather than empty its account. */
@@ -29,13 +30,17 @@ const MAX_BODY = 20_000;
 const MINUTE = 60_000;
 const REQUESTS_PER_MINUTE = 12;
 const REWARDS_PER_MINUTE = 30;
+/** About a day of Zcash blocks: a team shows its payment right after making it. */
+const FRESH_BLOCKS = 5_000;
 /** So that one visitor cannot use up the traps of everybody. Counted by each copy of the relay, in memory. */
 const TRAPS_PER_VISITOR = 6;
 /** For all visitors together, counted on chain. It keeps one visitor from emptying the demo account. */
 const TRAPS_PER_HOUR = 30n;
 /** The relay pays the gas and the stake of every report, even a wrong one: same two limits. */
 const REPORTS_PER_VISITOR = 15;
-const REPORTS_PER_HOUR = 60n;
+const REPORTS_PER_HOUR = 60;
+/** BSC testnet makes a block every 0.45 second. Its public servers search 10,000 blocks at most. */
+const BLOCKS_PER_HOUR = 8_000n;
 
 export type RelayEnv = {
   RELAY_PRIVATE_KEY?: string;
@@ -56,7 +61,7 @@ class Refused extends Error {
 export function createRelay(
   env: RelayEnv,
   payments = env.ZEC_RELAY_VIEWING_KEY ? listPayments(env.ZEC_RELAY_VIEWING_KEY) : undefined,
-  look = rewardReader,
+  look: (wallet: Filled, most?: number) => () => Promise<RewardState> = rewardReader,
 ) {
   const chain = bscTestnet;
   const transport = fallback([
@@ -149,20 +154,17 @@ export function createRelay(
     }
   }
 
-  /** A report is sent before its trap closes, and a demo trap lasts an hour. So if the trap of the 60th last report
-   *  is still open, 60 reports were sent in an hour. */
+  /** Counts the reports of this relay on chain, for all traps: a trap opened by a team can stay open for weeks. */
   async function checkReportRate() {
-    const slot = await publicClient.getStorageAt({ address: MOLETRAP, slot: REPORT_COUNT_SLOT });
-    const count = BigInt(slot ?? 0);
-    if (count < REPORTS_PER_HOUR) return;
-    const [trapId] = await publicClient.readContract({
+    const latest = await publicClient.getBlockNumber({ cacheTime: 0 });
+    const recent = await publicClient.getContractEvents({
       ...contract,
-      functionName: 'getReport',
-      args: [count - REPORTS_PER_HOUR],
+      eventName: 'LeakReported',
+      args: { relay: wallet().account.address },
+      fromBlock: latest > BLOCKS_PER_HOUR ? latest - BLOCKS_PER_HOUR : 0n,
+      toBlock: latest,
     });
-    const [, deadline] = await publicClient.readContract({ ...contract, functionName: 'getTrap', args: [trapId] });
-    const now = BigInt(Math.floor(Date.now() / 1000));
-    if (deadline > now && deadline <= now + BigInt(DEMO.secondsOpen)) {
+    if (recent.length >= REPORTS_PER_HOUR) {
       throw new Refused(503, 'Too many reports this hour. Try later: the recorded run below shows everything.');
     }
   }
@@ -231,22 +233,29 @@ export function createRelay(
     let reader = readers.get(trapId);
     if (reader === undefined) {
       const text = (await readTrap(trapId))[6];
-      const wallet = readRewardText(
-        trapId === FUNDED_BY_HAND.trapId ? writeReward({ viewingKey: text, payment: FUNDED_BY_HAND.payment }) : text,
-      );
-      if (wallet === undefined) return { reward: null };
+      const { viewingKey, payment } =
+        trapId === FUNDED_BY_HAND.trapId ? { viewingKey: text, payment: FUNDED_BY_HAND.payment } : (readRewardText(text) ?? {});
+      if (viewingKey === undefined || payment === undefined) return { reward: null };
       if (readers.size > 500) readers.clear();
-      readers.set(trapId, (reader = look(wallet)));
+      readers.set(trapId, (reader = look({ viewingKey, payment })));
     }
     let answer = looking.get(trapId);
     if (answer === undefined) looking.set(trapId, (answer = reader().finally(() => looking.delete(trapId))));
-    return answer.then(
-      (reward) => ({ reward }),
-      (error: Error) => {
-        if (error instanceof WrongReward) throw new Refused(400, error.message);
-        throw new Refused(502, 'The Zcash testnet server did not answer. Try again.');
-      },
+    return { reward: await answer.catch(refuse) };
+  }
+  const refuse = (error: Error) => {
+    if (error instanceof WrongReward || error instanceof NotInBlock) throw new Refused(400, error.message);
+    throw new Refused(502, 'The Zcash testnet server did not answer. Try again.');
+  };
+
+  /** For a team that has just filled a wallet, before its trap exists. `null` until the payment is in a block. */
+  async function funded(body: Record<string, unknown>): Promise<{ reward: RewardState | null }> {
+    const { viewingKey, payment } = readRewardText(`${body.viewingKey} ${body.payment}`) ?? {};
+    if (viewingKey === undefined || payment === undefined) throw new Refused(400, 'A viewing key and a Zcash transaction are needed.');
+    const reward = await look({ viewingKey, payment }, FRESH_BLOCKS)().catch((error: Error) =>
+      error instanceof NotInBlock ? null : refuse(error),
     );
+    return { reward };
   }
 
   const readTrap = (trapId: number) =>
@@ -262,6 +271,7 @@ export function createRelay(
     '/api/trap': openTrap,
     '/api/report': reportLeak,
     '/api/settle': settle,
+    '/api/funded': funded,
     // One search at a time, whatever the number of visitors who ask.
     '/api/zcash': () => (collecting ??= collect().finally(() => (collecting = undefined))),
   };

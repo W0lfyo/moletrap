@@ -46,3 +46,16 @@ export function show(id: string) {
   $(id).hidden = false;
   $(id).scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+
+for (const page of document.querySelectorAll('nav a')) {
+  if (page.getAttribute('href') === location.pathname) page.setAttribute('aria-current', 'page');
+}
+
+export function copyButton(text: string, content: string, className = 'second') {
+  const button = el('button', { type: 'button', className }, text);
+  button.addEventListener('click', async () => {
+    const copied = await navigator.clipboard.writeText(content).then(() => true, () => false);
+    button.textContent = copied ? 'Copied' : 'Copy failed: select the text';
+  });
+  return button;
+}

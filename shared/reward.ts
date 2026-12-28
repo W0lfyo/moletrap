@@ -1,14 +1,24 @@
-// What a trap says about its Zcash wallet, in the public text `rewardWallet`: the viewing key, then the payment that filled it.
+// What a trap says about its reward, in the public text `rewardWallet`: "<viewing key> <payment or -> <name of the secret>".
 // The payment tells where to look: searching the whole chain for the money of a wallet would take many minutes.
 
-export type RewardWallet = { viewingKey: string; payment: string };
+export type RewardWallet = {
+  viewingKey: string;
+  /** The Zcash transaction that filled the wallet. */
+  payment?: string;
+  /** What the team calls its secret, so that a witness can find the right trap. */
+  name?: string;
+};
 
-export const writeReward = ({ viewingKey, payment }: RewardWallet) => `${viewingKey} ${payment}`;
+export const MAX_NAME = 60;
 
-/** Undefined when the text is not a viewing key and a payment: anyone can write anything in its own trap. */
+export const writeReward = ({ viewingKey, payment = '-', name }: RewardWallet) =>
+  [viewingKey, payment, name].filter((part) => part !== undefined).join(' ');
+
+/** Undefined for any other text: anyone can write anything in its own trap. */
 export function readRewardText(text: string): RewardWallet | undefined {
-  const [, viewingKey, payment] = /^(uview(?:test)?1[a-z0-9]{50,1000}) ([0-9a-f]{64})$/.exec(text) ?? [];
-  return viewingKey === undefined ? undefined : { viewingKey, payment };
+  const [, viewingKey, payment, name] = /^(uview(?:test)?1[a-z0-9]{50,1000}) (-|[0-9a-f]{64})(?: ([^\p{C}]{1,60}))?$/u.exec(text) ?? [];
+  if (viewingKey === undefined) return undefined;
+  return { viewingKey, ...(payment !== '-' && { payment }), ...(name !== undefined && { name }) };
 }
 
 /** What the relay answers about a reward. Amounts in hundred-millionths of a ZEC, as text. */

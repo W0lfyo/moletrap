@@ -1,25 +1,11 @@
 // Everything the browser does with Zama: encrypt, read as a partner, read what is public.
 import { bscTestnet as zamaBscTestnet, sepolia as zamaSepolia } from '@fhevm/sdk/chains';
 import { createFhevmClient, setFhevmRuntimeConfig } from '@fhevm/sdk/viem';
-import {
-  ContractFunctionRevertedError,
-  createPublicClient,
-  fallback,
-  http,
-  type Address,
-  type BaseError,
-  type Hex,
-  type LocalAccount,
-} from 'viem';
-import { bscTestnet, sepolia } from 'viem/chains';
+import { createPublicClient, fallback, http, type Address, type Hex } from 'viem';
+import { sepolia } from 'viem/chains';
 
-import { MOLETRAP, moletrapAbi } from '../../shared/moletrap.ts';
-
-export const chain = createPublicClient({
-  chain: bscTestnet,
-  transport: fallback([http('https://bsc-testnet-rpc.publicnode.com'), http()]),
-});
-export const contract = { address: MOLETRAP, abi: moletrapAbi } as const;
+import { MOLETRAP } from '../../shared/moletrap.ts';
+import { chain, contract } from './chain.ts';
 
 let ready: Promise<ReturnType<typeof create>> | undefined;
 
@@ -82,19 +68,22 @@ export async function encryptPair(sender: Address, plan: bigint, secret: bigint)
   return { first: encryptedValues[0] as Hex, second: encryptedValues[1] as Hex, proof: inputProof as Hex };
 }
 
-/** Reads a version as its partner, with a signature and no transaction. */
-export async function readVersion(partner: LocalAccount, handle: Hex): Promise<bigint> {
+/** Something that signs for an address: a key of this browser, or a wallet that asks its owner. */
+export type Signer = { address: Address; signer: { signTypedData: (typedData: never) => Promise<Hex> } };
+
+/** Reads a version as its partner, with one signature and no transaction. */
+export async function readVersion({ address, signer }: Signer, handle: Hex): Promise<bigint> {
   const client = await zama();
+  const transportKeyPair = await client.generateTransportKeyPair();
+  const signedPermit = await client.signLegacyDecryptionPermit({
+    contractAddresses: [MOLETRAP],
+    startTimestamp: Math.floor(Date.now() / 1000) - 60,
+    durationSeconds: 24 * 60 * 60,
+    signerAddress: address,
+    signer,
+    transportKeyPair,
+  });
   return patiently(async () => {
-    const transportKeyPair = await client.generateTransportKeyPair();
-    const signedPermit = await client.signLegacyDecryptionPermit({
-      contractAddresses: [MOLETRAP],
-      startTimestamp: Math.floor(Date.now() / 1000) - 60,
-      durationSeconds: 24 * 60 * 60,
-      signerAddress: partner.address,
-      signer: partner,
-      transportKeyPair,
-    });
     const [clear] = await client.decryptValues({
       encryptedValues: [handle],
       contractAddress: MOLETRAP,
@@ -103,16 +92,6 @@ export async function readVersion(partner: LocalAccount, handle: Hex): Promise<b
     });
     return BigInt(clear.value as bigint);
   });
-}
-
-/** The report sent with this mask, or undefined if it never reached the chain. */
-export async function findReport(maskHandle: Hex): Promise<number | undefined> {
-  try {
-    return Number(await chain.readContract({ ...contract, functionName: 'reportOf', args: [maskHandle] }));
-  } catch (error) {
-    if ((error as BaseError).walk?.((cause) => cause instanceof ContractFunctionRevertedError)) return undefined;
-    throw error;
-  }
 }
 
 /** What anyone can read about a report: the number of the leaker, signed by Zama, and the masked answer. */

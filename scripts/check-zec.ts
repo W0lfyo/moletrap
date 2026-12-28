@@ -2,8 +2,9 @@
 // With a trap number, it only reads the reward of this trap: npm run check-zec -- 7
 import { memoToReport } from '../shared/memo.ts';
 import { FUNDED_BY_HAND, ZCASH } from '../shared/moletrap.ts';
-import { readRewardText, writeReward } from '../shared/reward.ts';
-import { chain, contract as moletrap, findReport, readReport } from '../web/src/zama.ts';
+import { readRewardText } from '../shared/reward.ts';
+import { findReport, getTrap } from '../web/src/chain.ts';
+import { readReport } from '../web/src/zama.ts';
 import { fundedRun, keyOfLastRun, paidReport, payments } from './zcash/evidence.ts';
 import { fetchTransaction } from './zcash/lightwalletd.ts';
 import { openDisclosed, parseViewingKey, paymentsIn } from './zcash/orchard.ts';
@@ -28,11 +29,10 @@ async function checkReport() {
 
 /** The same reading as the site, without its relay. */
 async function checkMoney(trapId: number) {
-  const trap = await chain.readContract({ ...moletrap, functionName: 'getTrap', args: [BigInt(trapId)] });
-  const text = trapId === FUNDED_BY_HAND.trapId ? writeReward({ viewingKey: trap[6], payment: FUNDED_BY_HAND.payment }) : trap[6];
-  const wallet = readRewardText(text);
-  if (wallet === undefined) return console.log(`Trap ${trapId} shows no payment into its reward wallet.`);
-  const { filled, left, payment, block, spent, checked } = await rewardReader(wallet)();
+  const { text } = await getTrap(trapId);
+  const wallet = trapId === FUNDED_BY_HAND.trapId ? { viewingKey: text, payment: FUNDED_BY_HAND.payment } : readRewardText(text);
+  if (wallet?.payment === undefined) return console.log(`Trap ${trapId} shows no payment into its reward wallet.`);
+  const { filled, left, payment, block, spent, checked } = await rewardReader({ viewingKey: wallet.viewingKey, payment: wallet.payment })();
   console.log(`Block ${block}: ${Number(filled) / 1e8} ZEC in the reward wallet of trap ${trapId}. (${payment})`);
   if (spent) console.log(`Block ${spent.block}: money left it. (${spent.payment})`);
   console.log(`Block ${checked.block}, the last one: ${Number(left) / 1e8} ZEC left.`);

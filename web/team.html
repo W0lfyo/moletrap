@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>For teams · Moletrap</title>
+    <meta name="description" content="Open a trap for your own secret, and fill its reward in ZEC." />
+    <!-- part: head -->
+    <script type="module" src="/team.js"></script>
+  </head>
+  <body>
+    <!-- part: nav -->
+    <header>
+      <h1>Set a trap.</h1>
+      <p class="lead">
+        Share a launch plan with your partners. Each one gets its own version, and you fill the reward that waits for the
+        first witness of a leak.
+      </p>
+      <p class="note">Test networks only: BSC testnet and Zcash testnet. The contract is not audited.</p>
+    </header>
+
+    <main id="make">
+      <section class="step" aria-labelledby="title-wallet">
+        <h2 id="title-wallet"><span>1</span> Your wallet</h2>
+        <p>Your BNB Chain account opens the trap. It needs about 0.0002 test BNB (<a href="https://faucet.zalalena.com/bsc" target="_blank" rel="noreferrer">faucet</a>).</p>
+        <div id="wallets"></div>
+      </section>
+
+      <section class="step" id="step-plan" aria-labelledby="title-plan" hidden>
+        <h2 id="title-plan"><span>2</span> The secret and the rules</h2>
+        <form id="plan-form" novalidate>
+          <label>Name of the trap, public <input name="name" maxlength="60" autocomplete="off" placeholder="Launch of MOLE" /></label>
+          <p class="hint">A witness finds the trap with this name. Do not write the secret in it.</p>
+          <div class="pair">
+            <label>Price in dollars <input name="price" inputmode="decimal" autocomplete="off" placeholder="0.042" /></label>
+            <label>Tokens for sale <input name="supply" autocomplete="off" placeholder="1,000,000" /></label>
+          </div>
+          <label>Opening, UTC <input name="opening" autocomplete="off" placeholder="2027-01-20 14:00" /></label>
+          <p class="hint">These three numbers are encrypted in this page. Each partner gets them a little higher: at most $0.000127, 127 tokens and 2 h 07 min.</p>
+          <label>BNB Chain accounts of the partners, one per line, from 2 to 20 <textarea name="partners" spellcheck="false" autocomplete="off"></textarea></label>
+          <div class="pair">
+            <label>Bond of each partner, in test BNB <input name="bond" inputmode="decimal" autocomplete="off" value="0.0002" /></label>
+            <label>What the reward is worth, in test BNB <input name="value" inputmode="decimal" autocomplete="off" value="0.0001" /></label>
+          </div>
+          <p class="hint">The bond must be at least twice the reward: a mole then loses money if it reports itself. The contract cannot check the value you declare.</p>
+          <label>The trap closes, UTC <input name="closing" autocomplete="off" /></label>
+          <p class="error" id="plan-error" role="alert"></p>
+          <button type="submit">Next: the reward</button>
+        </form>
+      </section>
+
+      <section class="step" id="step-fill" aria-labelledby="title-fill" hidden>
+        <h2 id="title-fill"><span>3</span> The reward, in ZEC</h2>
+        <p>This page has made a new Zcash wallet. These 24 words open it: they are what the witness wins.</p>
+        <div id="new-words"></div>
+        <label class="check"><input type="checkbox" id="words-kept" /> I have saved these words. Without them, I cannot take my ZEC back if nobody reports a leak.</label>
+        <form id="fill-form" novalidate>
+          <label>Amount in test ZEC <input name="amount" inputmode="decimal" autocomplete="off" value="0.01" /></label>
+          <p class="error" id="fill-error" role="alert"></p>
+          <div class="actions">
+            <button type="submit" id="fill">Pay with Noir Wallet</button>
+            <button type="button" id="skip-fill" class="second">Leave it empty, for a try</button>
+          </div>
+        </form>
+        <ol class="progress" id="fill-progress" aria-live="polite"></ol>
+        <form id="paid-form" class="inline" novalidate hidden>
+          <label>Number of your Zcash transaction <input name="payment" autocomplete="off" /></label>
+          <button type="submit">Check it</button>
+        </form>
+      </section>
+
+      <section class="step" id="step-open" aria-labelledby="title-open" hidden>
+        <h2 id="title-open"><span>4</span> Open the trap</h2>
+        <p id="open-summary"></p>
+        <button type="button" id="open-trap">Encrypt and open the trap</button>
+        <ol class="progress" id="open-progress" aria-live="polite"></ol>
+      </section>
+
+      <section aria-labelledby="title-before">
+        <h2 id="title-before">Before you open a trap</h2>
+        <ul>
+          <li>A trap cannot be changed or closed early. Bonds come back after its closing date.</li>
+          <li>You know the 24 words too. If you empty the wallet, this site shows it to everybody, but nothing prevents it.</li>
+          <li>Only the payment made here is counted. ZEC sent later to the same wallet does not show.</li>
+          <li>Burned bonds go to nobody: a trap never earns you money.</li>
+          <li>The words and the secret are never sent in clear, and this page forgets them when you close it.</li>
+        </ul>
+      </section>
+    </main>
+
+    <main id="follow" hidden>
+      <section class="step" aria-labelledby="title-follow">
+        <h2 id="title-follow">Your trap</h2>
+        <div id="trap-card"></div>
+        <div class="reward" id="reward" aria-live="polite"></div>
+        <h3>Send these links</h3>
+        <div id="links"></div>
+        <h3>Partners</h3>
+        <ul id="partners"></ul>
+        <div class="actions">
+          <button type="button" id="refresh" class="second">Look again</button>
+          <a href="/team">Open another trap</a>
+        </div>
+        <p class="error" id="follow-error" role="alert"></p>
+      </section>
+    </main>
+  </body>
+</html>

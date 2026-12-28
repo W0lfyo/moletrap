@@ -4,6 +4,9 @@ import { connect, type ClientHttp2Session } from 'node:http2';
 const SERVER = 'https://testnet.zec.rocks:443';
 const SERVICE = '/cash.z.wallet.sdk.rpc.CompactTxStreamer';
 
+/** The transaction may come later, or not exist at all. */
+export class NotInBlock extends Error {}
+
 /** Opens one connection for all the calls of `work`. */
 async function connected<T>(work: (ask: ReturnType<typeof asker>) => Promise<T>): Promise<T> {
   const session = connect(SERVER);
@@ -32,7 +35,7 @@ const asker = (session: ClientHttp2Session) => (method: string, query: Uint8Arra
     request.on('response', readStatus).on('trailers', readStatus);
     request.on('data', (part: Buffer) => parts.push(part));
     request.on('end', () => {
-      if (status !== undefined && status !== '0') return fail('does not know this transaction');
+      if (status !== undefined && status !== '0') return reject(new NotInBlock('The Zcash testnet server does not know this transaction.'));
       const all = Buffer.concat(parts);
       const messages: Uint8Array[] = [];
       // Each message comes after one byte and its length on four bytes.
@@ -85,7 +88,7 @@ async function download(ask: Ask, id: Uint8Array): Promise<{ bytes: Uint8Array; 
   const [answer] = await ask('GetTransaction', Uint8Array.from(bytesField(3, id)));
   const block = field<number>(answer, 2) ?? 0;
   // An unconfirmed transaction has no block, or a huge number that means "none".
-  if (block === 0 || block > 2 ** 32) throw new Error('This transaction is not in a block yet.');
+  if (block === 0 || block > 2 ** 32) throw new NotInBlock('This transaction is not in a block yet.');
   return { bytes: field<Uint8Array>(answer, 1) ?? new Uint8Array(), block };
 }
 

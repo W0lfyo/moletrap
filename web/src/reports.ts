@@ -14,18 +14,17 @@ export function keptReports(): KeptReport[] {
   }
 }
 
-export function keepReport(report: KeptReport) {
+export const keepReport = (report: KeptReport) => write([...keptReports(), report]);
+
+/** Forgets the reports about one trap, or all of them. */
+export const forgetReports = (trapId?: number) =>
+  write(trapId === undefined ? [] : keptReports().filter((kept) => kept.trapId !== trapId));
+
+function write(reports: KeptReport[]) {
   try {
-    localStorage.setItem(KEY, JSON.stringify([...keptReports(), report]));
+    if (reports.length === 0) localStorage.removeItem(KEY);
+    else localStorage.setItem(KEY, JSON.stringify(reports));
   } catch {
     // A browser that refuses storage still shows the answer, as long as the page stays open.
-  }
-}
-
-export function forgetReports() {
-  try {
-    localStorage.removeItem(KEY);
-  } catch {
-    // Nothing was kept.
   }
 }

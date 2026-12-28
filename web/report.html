@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Report a leak · Moletrap</title>
+    <meta name="description" content="You saw a leaked secret. Report it without a name, a wallet or BNB." />
+    <!-- part: head -->
+    <script type="module" src="/report.js"></script>
+  </head>
+  <body>
+    <!-- part: nav -->
+    <header>
+      <h1>You saw a leak?</h1>
+      <p class="lead">
+        Report it here, encrypted. No name, no wallet, no BNB. If it matches the version of a partner, that partner loses its
+        bond, and the first right report wins the reward.
+      </p>
+    </header>
+
+    <main>
+      <!-- part: kept -->
+      <section class="step" aria-labelledby="title-find">
+        <h2 id="title-find"><span>1</span> Which trap?</h2>
+        <form id="find-trap" class="inline" novalidate>
+          <label>Trap number <input name="trap" inputmode="numeric" autocomplete="off" /></label>
+          <button type="submit">Open</button>
+        </form>
+        <p class="error" id="find-error" role="alert"></p>
+        <div id="open-traps"></div>
+        <div id="trap-card" aria-live="polite"></div>
+        <div class="reward" id="reward" aria-live="polite" hidden></div>
+      </section>
+
+      <section class="step" id="step-report" aria-labelledby="title-report" hidden>
+        <h2 id="title-report"><span>2</span> What did you see?</h2>
+        <!-- part: form -->
+      </section>
+
+      <section class="step result" id="step-result" aria-live="polite" hidden></section>
+
+      <section aria-labelledby="title-know">
+        <h2 id="title-know">Before you report</h2>
+        <ul>
+          <li>Only you can read the 24 words you win: the key that opens them stays in this browser. Do not clear it before.</li>
+          <li>The team knows these words too, and could empty the wallet. The money inside is shown above when the team named its payment.</li>
+          <li>The viewing key of that wallet is public, and shows where the money goes. Send it to a new Zcash address.</li>
+          <li>The relay sees your internet address and the number of the trap. Zama sees your address too. Neither can read the report.</li>
+          <li>Everything here runs on test networks, with test money.</li>
+        </ul>
+      </section>
+    </main>
+  </body>
+</html>
