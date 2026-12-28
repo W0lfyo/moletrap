@@ -1,85 +1,80 @@
 {
-  "date": "2026-12-28T01:55:43.701Z",
+  "date": "2026-12-28T14:06:18.692Z",
   "chainId": 97,
-  "contract": "0x4792943c761AB5aC2aB242B5487ab3FC2987e3eB",
+  "contract": "0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2",
   "createTrap": {
-    "hash": "0x504f80f2cbeeda06014c44a98be662010b85524aed4ee677852ce5c4c0d265fb",
-    "gas": 607557,
-    "costInTestBnb": "0.0000607557",
-    "confirmationSeconds": 2.8
+    "hash": "0x03f2e49ea3d2ed30e17cf85ef299e1fe93e73c4bff0fa1b9c525020ff745c091",
+    "gas": 624635,
+    "costInTestBnb": "0.0000624635",
+    "confirmationSeconds": 1.4
   },
-  "trapId": 2,
+  "trapId": 0,
   "postBond1": {
-    "hash": "0xd56431116de2200368184931ae727304145de184b944e6e487c27fedbde2adac",
-    "gas": 230379,
-    "costInTestBnb": "0.0000230379",
+    "hash": "0xa61b14690ebbfe24bf8331945719eb30c90a89570a43b1726f8fabd7ad2a0d74",
+    "gas": 230367,
+    "costInTestBnb": "0.0000230367",
     "confirmationSeconds": 0.1
   },
   "postBond2": {
-    "hash": "0x13f3462aa56fec04859efafb89024254f61496aa5d7e8b9a51283cb8396bdb61",
-    "gas": 230379,
-    "costInTestBnb": "0.0000230379",
-    "confirmationSeconds": 0.1
-  },
-  "postBond3": {
-    "hash": "0x45a6a1f9a26628a9b6d86a5c24b314ad4bb96e003c1dbd8f3707d95614ef3884",
-    "gas": 230379,
-    "costInTestBnb": "0.0000230379",
-    "confirmationSeconds": 0.5
-  },
-  "marksOfTheMole": [
-    84,
-    19,
-    45
-  ],
-  "wrongReport": {
-    "hash": "0x994fc9bac01179e359910d796209907eab3af7d44b769715b5e058013d281879",
-    "gas": 846999,
-    "costInTestBnb": "0.0000846999",
-    "confirmationSeconds": 0.1
-  },
-  "rightReport": {
-    "hash": "0xdb32cc4f67ded57a10acd21e2ab6df658cae60a2855ee20879a42efd9752f54a",
-    "gas": 846987,
-    "costInTestBnb": "0.0000846987",
+    "hash": "0xe3155db27ae1728d83bf9fad3e7f5e75d09853dbf46795faf77d907fe03d791a",
+    "gas": 230367,
+    "costInTestBnb": "0.0000230367",
     "confirmationSeconds": 0.4
   },
+  "postBond3": {
+    "hash": "0xdec7af62b727c05ff9751b90d185cf6beaaabed04fc94e191a32a5efdd9a9d41",
+    "gas": 230367,
+    "costInTestBnb": "0.0000230367",
+    "confirmationSeconds": 1.4
+  },
+  "marksOfTheMole": [
+    91,
+    46,
+    6
+  ],
+  "wrongReport": {
+    "hash": "0xbad6ed26719e8708bcfd61fab43d3d2930394155297898d791fb366f976808fc",
+    "gas": 844302,
+    "costInTestBnb": "0.0000844302",
+    "confirmationSeconds": 0.5
+  },
+  "rightReport": {
+    "hash": "0x6ab826fdeebe032e908a7af90de573de4a8902a2b76832670d98ba40ad932467",
+    "gas": 827202,
+    "costInTestBnb": "0.0000827202",
+    "confirmationSeconds": 0.4
+  },
+  "rightReportId": 1,
   "wrongReportResult": "nobody, no words",
   "rightReportResult": "partner 2, and the 24 words the team had encrypted",
   "settleWrongReport": {
-    "hash": "0x9407c0dacad44ac3010ea7cbeb9b7feed832936034e8800d780d9f975b0911a3",
-    "gas": 412554,
-    "costInTestBnb": "0.0000412554",
-    "confirmationSeconds": 0.5
+    "hash": "0xd39d03d92fca476a2d9024715e3221716f1b895e13fa722d9d1e7377aa2e8e13",
+    "gas": 412520,
+    "costInTestBnb": "0.000041252",
+    "confirmationSeconds": 0.4
   },
   "settleRightReport": {
-    "hash": "0x5bb769e683382b326fe5cdaa4de5d31cdb642da0eb9577adadda9d0f63f50f75",
-    "gas": 457582,
-    "costInTestBnb": "0.0000457582",
-    "confirmationSeconds": 0.5
-  },
-  "teamWithdrawsTheBond": {
-    "hash": "0x89d9af6c838514084cd83fc6f58140b4fefabfc3ab2509282d7eb8e7782832d9",
-    "gas": 30090,
-    "costInTestBnb": "0.000003009",
-    "confirmationSeconds": 0.6
+    "hash": "0xe9dd9d455abe839a8d35d1d87c8531ce9e6af374acbc203fa6cff389e3f8edb3",
+    "gas": 444646,
+    "costInTestBnb": "0.0000444646",
+    "confirmationSeconds": 0.4
   },
   "refundPartner1": {
-    "hash": "0xf55d156bfa5a1c4867c0a9d9de7d682d9030f076e01d2effe166584e57880cf5",
-    "gas": 45399,
-    "costInTestBnb": "0.0000045399",
-    "confirmationSeconds": 0.6
+    "hash": "0xb91af3e7eb895403b695fe1046cbdc4297852afc5f0cfdd5d735a474960599d8",
+    "gas": 45365,
+    "costInTestBnb": "0.0000045365",
+    "confirmationSeconds": 4.7
   },
   "refundPartner3": {
-    "hash": "0xcf43151b23497c53270143fb6468e1117244589abdeed0d0cb24f9841f21b024",
-    "gas": 45399,
-    "costInTestBnb": "0.0000045399",
-    "confirmationSeconds": 0.2
+    "hash": "0x3032e0cfa400260a822d283df0a518f1374154f9e293375e12130192c0e9de7f",
+    "gas": 45365,
+    "costInTestBnb": "0.0000045365",
+    "confirmationSeconds": 0.1
   },
   "payerWithdraws": {
-    "hash": "0x12631aaf1eefba653309b2866a2c7f8184c25e287655383a8cdb26df53d3779b",
+    "hash": "0xb5b4a355ec064f209ae5ad0ab632caddffe7b2b14b5a2e6168aae5a290c3c5ad",
     "gas": 30090,
     "costInTestBnb": "0.000003009",
-    "confirmationSeconds": 1.5
+    "confirmationSeconds": 1.4
   }
 }

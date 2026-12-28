@@ -1,11 +1,11 @@
 {
-  "date": "2026-12-28T01:27:19.979Z",
+  "date": "2026-12-28T14:06:02.652Z",
   "chainId": 97,
   "deploy": {
-    "hash": "0xc48c34ab9405bbd8dc54f52dc3dcb4721c53fdb96f19a8a40393bcb468c099cc",
-    "gas": 2412886,
-    "costInTestBnb": "0.0002412886",
-    "confirmationSeconds": 1.6
+    "hash": "0xdb22cc84f0db7647b119b2ba1821d0cef646206e5b9037e9d8ace5d9fb1c4ed6",
+    "gas": 2430626,
+    "costInTestBnb": "0.0002430626",
+    "confirmationSeconds": 1.4
   },
-  "contract": "0x4792943c761AB5aC2aB242B5487ab3FC2987e3eB"
+  "contract": "0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2"
 }
