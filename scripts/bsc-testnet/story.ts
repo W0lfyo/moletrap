@@ -11,6 +11,7 @@ import { decryptAs, fhevm, publicClient, record, relay, report, run, team, timed
 const SECONDS_OPEN = 90;
 const BOND = parseEther('0.00002');
 const REWARD_VALUE = parseEther('0.00001');
+const COST_OF_A_TRAP = parseEther('0.00015');
 const plan = { price: 42_000, opening: Math.floor(Date.UTC(2027, 0, 20, 14) / 60_000), supply: 1_000_000 };
 
 const payer = relay;
@@ -35,24 +36,30 @@ export const tellStory = (name: string, words: string, rewardWallet: string, onR
         userAddress: sender,
       });
 
-    // 1. The team opens the trap.
+    // 1. The team opens the trap. Without enough test BNB, the relay account plays the team, as on the site.
+    const teamCanPay = (await publicClient.getBalance({ address: team.account.address })) >= COST_OF_A_TRAP;
+    const { account: opener } = teamCanPay ? team : relay;
+    report.trapOpenedBy = teamCanPay ? 'team account' : 'relay account';
     const input = await timed('team encrypts the plan and the 24 words', () =>
-      encrypt(team.account.address, packPlan(plan), wordsToReward(words)),
+      encrypt(opener.address, packPlan(plan), wordsToReward(words)),
     );
     const deadline = BigInt(Math.floor(Date.now() / 1000) + SECONDS_OPEN);
     const trapId = await moletrap.read.trapCount();
     await record(
       'createTrap',
-      await moletrap.write.createTrap([
-        partners.map((partner) => partner.address),
-        BOND,
-        REWARD_VALUE,
-        deadline,
-        rewardWallet,
-        input.encryptedValues[0],
-        input.encryptedValues[1],
-        input.inputProof,
-      ]),
+      await moletrap.write.createTrap(
+        [
+          partners.map((partner) => partner.address),
+          BOND,
+          REWARD_VALUE,
+          deadline,
+          rewardWallet,
+          input.encryptedValues[0],
+          input.encryptedValues[1],
+          input.inputProof,
+        ],
+        { account: opener },
+      ),
     );
     report.trapId = Number(trapId);
     const [, , , stake] = await moletrap.read.getTrap([trapId]);

@@ -40,7 +40,7 @@ It reads the viewing key in the trap on BSC testnet, downloads the payments of [
 You need Node 22.23 or later, [Noir Wallet](https://zknoir.com) in testnet mode, [test ZEC](https://faucet.testnet.valargroup.dev) and [test BNB](https://faucet.zalalena.com/bsc).
 
 1. In Noir Wallet, create a **throwaway** wallet and send it some test ZEC. Copy its 24 words and its viewing key.
-2. `npm run accounts`, then send about 0.001 test BNB to the RELAY and TEAM addresses it prints.
+2. `npm run accounts`, then send about 0.001 test BNB to the RELAY address it prints.
 3. `npm run funded-run`. It asks for the 24 words, hidden while you type, then for the viewing key, and refuses a key of another wallet. The words are not written to any file.
 4. It plays the whole flow, then shows the 24 words that the contract gave back to the witness.
 5. Import these words in an empty Noir Wallet, and pay a new address.
