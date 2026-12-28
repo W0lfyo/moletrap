@@ -1,10 +1,20 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { describe, it } from 'node:test';
 
 import { artifacts } from 'hardhat';
-import { toFunctionSelector, toEventSelector, type AbiEvent, type AbiFunction } from 'viem';
-import { generatePrivateKey } from 'viem/accounts';
+import {
+  decodeFunctionData,
+  encodeFunctionResult,
+  toEventSelector,
+  toFunctionSelector,
+  type AbiEvent,
+  type AbiFunction,
+  type Hex,
+} from 'viem';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 
 import { createRelay } from '../relay/handler.ts';
 import { moletrapAbi } from '../shared/moletrap.ts';
@@ -49,6 +59,73 @@ describe('relay', () => {
   it('says it when it has no account', async () => {
     const response = await createRelay({})(new Request('http://localhost/api/relay'), 'x');
     assert.equal(response.status, 503);
+  });
+});
+
+/** A made-up network: 40 traps exist, and every transaction would fail. Nothing leaves this computer. */
+describe('relay, limits of the demo account', () => {
+  const key = generatePrivateKey();
+  const team = privateKeyToAccount(key).address;
+  const trap = {
+    partners: Array.from({ length: 3 }, () => privateKeyToAccount(generatePrivateKey()).address),
+    secret: HANDLE,
+    reward: HANDLE,
+    proof: '0x01',
+  };
+
+  async function openTrap(network: { balance: bigint; deadlineIn: number }) {
+    const asked: bigint[] = [];
+    const answer = (method: string, params: [{ data: Hex }]) => {
+      if (method === 'eth_getBalance') return `0x${network.balance.toString(16)}`;
+      if (method === 'eth_gasPrice') return '0x5f5e100';
+      if (method !== 'eth_call') return undefined;
+      const call = decodeFunctionData({ abi: moletrapAbi, data: params[0].data });
+      if (call.functionName === 'trapCount') {
+        return encodeFunctionResult({ abi: moletrapAbi, functionName: 'trapCount', result: 40n });
+      }
+      asked.push(call.args![0] as bigint);
+      const deadline = BigInt(Math.floor(Date.now() / 1000) + network.deadlineIn);
+      return encodeFunctionResult({
+        abi: moletrapAbi,
+        functionName: 'getTrap',
+        result: [team, deadline, 1n, 1n, 0n, 3n, ''],
+      });
+    };
+    const server = createServer(async (request, response) => {
+      let text = '';
+      for await (const part of request) text += part;
+      const { id, method, params } = JSON.parse(text);
+      const result = answer(method, params);
+      const body = result ? { result } : { error: { code: 3, message: 'execution reverted' } };
+      response.setHeader('content-type', 'application/json').end(JSON.stringify({ jsonrpc: '2.0', id, ...body }));
+    });
+    await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
+    try {
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      const relay = createRelay({ RELAY_PRIVATE_KEY: key, BSC_TESTNET_RPC_URL: url });
+      const response = await relay(post('/api/trap', trap), 'visitor');
+      return { status: response.status, error: ((await response.json()) as { error: string }).error, asked };
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  }
+
+  it('stops at 30 traps an hour, and starts again when the 30th last one is closed', async () => {
+    const busy = await openTrap({ balance: 10n ** 18n, deadlineIn: 60 });
+    assert.deepEqual(busy.asked, [10n]);
+    assert.equal(busy.status, 503);
+    assert.match(busy.error, /Too many traps this hour/);
+
+    const calm = await openTrap({ balance: 10n ** 18n, deadlineIn: -60 });
+    assert.equal(calm.status, 400);
+    assert.match(calm.error, /The contract refuses this/);
+  });
+
+  it('keeps a reserve for the traps already open', async () => {
+    const poor = await openTrap({ balance: 10n ** 15n - 1n, deadlineIn: -60 });
+    assert.equal(poor.status, 503);
+    assert.match(poor.error, /out of test BNB/);
   });
 });
 

@@ -21,8 +21,8 @@ BNB Chain holds the bonds and decides. Zama keeps the versions, the report and t
 | Contract, BSC testnet | [`0x4792943c761AB5aC2aB242B5487ab3FC2987e3eB`](https://testnet.bscscan.com/address/0x4792943c761AB5aC2aB242B5487ab3FC2987e3eB) |
 | Its source code, exact match | [Sourcify](https://sourcify.dev/server/repo-ui/97/0x4792943c761AB5aC2aB242B5487ab3FC2987e3eB) |
 | The whole flow, 12 transactions | [`evidence/full-flow.json`](evidence/full-flow.json) |
-| The right report | [`0x7f68…ef56`](https://testnet.bscscan.com/tx/0x7f6889659a8223c9a5bc283dfb550584142e694437a60b08bcc5453e7741ef56) |
-| The bond seized | [`0x52f0…7aa4`](https://testnet.bscscan.com/tx/0x52f0a0d4aa518ab97b6597c5d17eddce3775a5ab6e8e8d9f343524895def7aa4) |
+| The right report | [`0xdb32…f54a`](https://testnet.bscscan.com/tx/0xdb32cc4f67ded57a10acd21e2ab6df658cae60a2855ee20879a42efd9752f54a) |
+| The bond seized | [`0x5bb7…0f75`](https://testnet.bscscan.com/tx/0x5bb769e683382b326fe5cdaa4de5d31cdb642da0eb9577adadda9d0f63f50f75) |
 | 24 words that restore a Zcash wallet and spend from it | [`docs/risk-tests.md`](docs/risk-tests.md#2-a-zcash-wallet-restored-from-24-words) |
 | Tests | `npm ci --ignore-scripts && npm test` |
 
