@@ -1,9 +1,10 @@
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
-import { formatEther, toHex, type Hex } from 'viem';
+import { formatEther, formatUnits, toHex, type Hex } from 'viem';
 
 import fullFlow from '../../evidence/full-flow.json' with { type: 'json' };
 import { formatOpening, formatPrice, formatSupply, parseLeak } from '../../shared/leak.ts';
-import { DEMO, EXPLORER, MOLETRAP } from '../../shared/moletrap.ts';
+import { reportToMemo, type Report } from '../../shared/memo.ts';
+import { DEMO, EXPLORER, MOLETRAP, ZCASH } from '../../shared/moletrap.ts';
 import {
   newMask,
   newWords,
@@ -13,9 +14,10 @@ import {
   wordsToReward,
   type LaunchPlan,
 } from '../../shared/secret.ts';
-import { openTrap, relayInfo, sendReport, settleReport } from './relay.ts';
+import { collectPayments, openTrap, relayInfo, sendReport, settleReport } from './relay.ts';
 import { forgetReports, keepReport, keptReports, type KeptReport } from './reports.ts';
 import { chain, contract, encryptPair, findReport, readReport, readVersion, zama } from './zama.ts';
+import type { Wallet } from './zec.ts';
 
 const PLAN: LaunchPlan = { price: 42_000, opening: Date.UTC(2027, 0, 20, 14) / 60_000, supply: 1_000_000 };
 
@@ -91,10 +93,11 @@ $('set-trap').addEventListener('click', async () => {
   $('trap-progress').replaceChildren();
   try {
     const keys = Array.from({ length: DEMO.partners }, () => privateKeyToAccount(generatePrivateKey()));
-    const { relay } = await step('trap-progress', 'Loading Zama in your browser', async () => {
+    const { relay, zcash } = await step('trap-progress', 'Loading Zama in your browser', async () => {
       const [info] = await Promise.all([relayInfo(), zama()]);
       return info;
     });
+    $('zec-choice').hidden = !zcash;
     const input = await step('trap-progress', 'Encrypting the plan and the 24 words', () =>
       encryptPair(relay, packPlan(PLAN), wordsToReward(newWords())),
     );
@@ -174,7 +177,7 @@ async function leakFrom(partner: number) {
     for (const field of ['price', 'opening', 'supply'] as const) {
       (form.elements.namedItem(field) as HTMLInputElement).value = leak[field];
     }
-    $<HTMLButtonElement>('send-report').disabled = false;
+    freeze(false);
     $('report-progress').replaceChildren();
     show('step-report');
   } catch {
@@ -197,32 +200,49 @@ $('report-form').addEventListener('submit', async (event) => {
     return;
   }
   $('form-error').textContent = '';
-  const button = $<HTMLButtonElement>('send-report');
-  button.disabled = true;
+  const inZec = event.submitter?.id === 'pay-report';
+  const mine = ++attempt;
+  freeze(true);
   $('step-result').hidden = true;
   $('report-progress').replaceChildren();
   try {
-    await report(trap!, leak);
+    await report(trap!, leak, inZec);
   } catch {
     // The failed step is already on screen.
   }
-  button.disabled = false;
+  if (mine === attempt) freeze(false);
 });
+/** Goes up with each report: a new one ends the wait for the payment of the last one. */
+let attempt = 0;
+const freeze = (disabled: boolean) => {
+  for (const id of ['send-report', 'pay-report']) $<HTMLButtonElement>(id).disabled = disabled;
+};
 
-async function report(current: Trap, leak: LaunchPlan) {
+async function report(current: Trap, leak: LaunchPlan, inZec: boolean) {
   const mask = newMask();
   const { relay } = await relayInfo();
+  const wallet = inZec
+    ? await step(
+        'report-progress',
+        'Connecting Noir Wallet: answer in its window',
+        async () => (await import('./zec.ts')).connectWallet(),
+        (found) => [found ? 'Noir Wallet is connected, on the test network.' : 'Noir Wallet is not in this browser: you will pay by hand.'],
+      )
+    : undefined;
   const input = await step('report-progress', 'Encrypting your report', () => encryptPair(relay, packPlan(leak), mask));
   // Only this mask opens the answer. Kept before sending, so closing the page never loses the reward.
-  keepReport({ trapId: current.id, mask: toHex(mask, { size: 32 }), maskHandle: input.second });
-  const sent = await step(
-    'report-progress',
-    'The relay sends it and pays the gas',
-    () => sendReport({ trapId: current.id, leak: input.first, mask: input.second, proof: input.proof }),
-    ({ hash }) => ['Sent, still encrypted: ', txLink(hash)],
-  );
+  keepReport({ trapId: current.id, mask: toHex(mask, { size: 32 }), maskHandle: input.second, paidInZec: inZec });
+  const sealed = { trapId: current.id, leak: input.first, mask: input.second, proof: input.proof };
+  const reportId = inZec
+    ? await payReport(sealed, wallet)
+    : await step(
+        'report-progress',
+        'The relay sends it and pays the gas',
+        () => sendReport(sealed),
+        ({ hash }) => ['Sent, still encrypted: ', txLink(hash)],
+      ).then((sent) => sent.reportId);
   const result = await step('report-progress', 'The contract compares it with every version, encrypted', () =>
-    readReport(sent.reportId),
+    readReport(reportId),
   );
   // The words first: they are already readable, even if the last step fails.
   const bondIs = showResult(result, rewardToWords(result.maskedAnswer ^ mask), 'pending');
@@ -230,13 +250,65 @@ async function report(current: Trap, leak: LaunchPlan) {
     const { seizedFrom } = await step(
       'report-progress',
       'Writing the result on chain',
-      () => settleReport({ reportId: sent.reportId, leaker: result.leaker, proof: result.proof }),
+      () => settleReport({ reportId, leaker: result.leaker, proof: result.proof }),
       ({ hash }) => ['The result is on chain: ', txLink(hash)],
     );
     bondIs(seizedFrom === null ? 'before' : 'now');
   } catch {
     bondIs('failed');
   }
+}
+
+/** The other way: the encrypted report travels in the private message of a Zcash payment. The relay finds it there. */
+async function payReport(sealed: Report, wallet: Wallet | undefined): Promise<number> {
+  const transfer = { to: ZCASH.address, amount: formatUnits(ZCASH.price, 8), memo: reportToMemo(sealed) };
+  if (wallet) {
+    await step(
+      'report-progress',
+      `Paying ${transfer.amount} test ZEC with your report inside: confirm in Noir Wallet`,
+      () => wallet.pay(transfer),
+      (id) => ['Paid, with your report inside: ', link(`https://testnet.zecblock.com/tx/${id}`, 'Zcash transaction')],
+    );
+  } else {
+    $('report-progress').append(paymentByHand(transfer));
+  }
+  // The wait is long: the witness can change its mind and report without paying.
+  freeze(false);
+  const reportId = await step(
+    'report-progress',
+    'Waiting for the next Zcash block, then for the relay: a few minutes at most',
+    () => arrival(sealed.mask),
+    () => ['The relay found a payment, and sent the report inside it to the contract.'],
+  );
+  freeze(true);
+  return reportId;
+}
+
+function paymentByHand(transfer: Record<'to' | 'amount' | 'memo', string>) {
+  const names = { to: 'Address', amount: 'Amount in test ZEC', memo: 'Message' } as const;
+  const lines = (['to', 'amount', 'memo'] as const).flatMap((part) => {
+    const copy = el('button', { type: 'button', className: 'second small' }, 'Copy');
+    copy.addEventListener('click', async () => {
+      const copied = await navigator.clipboard.writeText(transfer[part]).then(() => true, () => false);
+      copy.textContent = copied ? 'Copied' : 'Select the text';
+    });
+    return [el('dt', {}, names[part], ' ', copy), el('dd', { className: 'number' }, transfer[part])];
+  });
+  return el('li', {}, 'Send this from the private balance of a Zcash testnet wallet, with the whole message:', el('dl', { className: 'by-hand' }, ...lines));
+}
+
+/** Waits until the report is on BSC testnet. The browser looks there itself: the relay cannot pretend. */
+async function arrival(maskHandle: Hex): Promise<number> {
+  const mine = attempt;
+  let problem = new Error('The payment has not arrived. If you paid, reload this page in a few minutes: it keeps your mask.');
+  for (const end = Date.now() + 15 * 60_000; Date.now() < end; ) {
+    await collectPayments().catch((error: Error) => (problem = error));
+    const reportId = await findReport(maskHandle).catch(() => undefined);
+    if (mine !== attempt) throw new Error('Replaced by a newer report.');
+    if (reportId !== undefined) return reportId;
+    await new Promise((resolve) => setTimeout(resolve, 10_000));
+  }
+  throw problem;
 }
 
 // Back after closing the page: the masks kept in this browser open the answers written on chain.
@@ -257,8 +329,16 @@ $('read-kept').addEventListener('click', async () => {
   $('kept-progress').replaceChildren();
   try {
     const answers = await step('kept-progress', 'Reading the answer on chain', async () => {
+      const paidInZec = keptReports().some((kept) => kept.paidInZec);
+      if (paidInZec) await collectPayments().catch(() => undefined);
       const all = (await Promise.all(keptReports().map(reopen))).filter((answer) => answer !== undefined);
-      if (all.length === 0) throw new Error('Your report never reached the chain. You can delete it and start again.');
+      if (all.length === 0) {
+        throw new Error(
+          paidInZec
+            ? 'Your report is not on chain yet. If you paid less than an hour ago, try again in a minute.'
+            : 'Your report never reached the chain. You can delete it and start again.',
+        );
+      }
       return all;
     });
     showResult(...(answers.find(([, words]) => words !== undefined) ?? answers[answers.length - 1]));
@@ -330,6 +410,7 @@ function showResult(
 }
 
 function restart() {
+  attempt++;
   trap = undefined;
   mole = undefined;
   found = false;

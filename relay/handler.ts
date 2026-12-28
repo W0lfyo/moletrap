@@ -15,7 +15,9 @@ import {
 import { nonceManager, privateKeyToAccount } from 'viem/accounts';
 import { bscTestnet } from 'viem/chains';
 
-import { DEMO, MOLETRAP, moletrapAbi, REPORT_COUNT_SLOT } from '../shared/moletrap.ts';
+import { memoToReport, type Report } from '../shared/memo.ts';
+import { DEMO, MOLETRAP, moletrapAbi, REPORT_COUNT_SLOT, ZCASH } from '../shared/moletrap.ts';
+import { zecPayments, type ZecPayment } from './zcash.ts';
 
 /** The usual price is 0.1 gwei. Above ten times that, the relay waits rather than empty its account. */
 const MAX_GAS_PRICE = 1_000_000_000n;
@@ -32,7 +34,12 @@ const TRAPS_PER_HOUR = 30n;
 const REPORTS_PER_VISITOR = 15;
 const REPORTS_PER_HOUR = 60n;
 
-export type RelayEnv = { RELAY_PRIVATE_KEY?: string; BSC_TESTNET_RPC_URL?: string; RELAY_RESERVE_WEI?: string };
+export type RelayEnv = {
+  RELAY_PRIVATE_KEY?: string;
+  BSC_TESTNET_RPC_URL?: string;
+  RELAY_RESERVE_WEI?: string;
+  ZEC_RELAY_VIEWING_KEY?: string;
+};
 
 class Refused extends Error {
   readonly status: number;
@@ -42,7 +49,11 @@ class Refused extends Error {
   }
 }
 
-export function createRelay(env: RelayEnv) {
+/** `payments` lists what the relay received in ZEC. Only the tests give their own. */
+export function createRelay(
+  env: RelayEnv,
+  payments = env.ZEC_RELAY_VIEWING_KEY ? listPayments(env.ZEC_RELAY_VIEWING_KEY) : undefined,
+) {
   const chain = bscTestnet;
   const transport = fallback([
     http(env.BSC_TESTNET_RPC_URL || 'https://bsc-testnet-rpc.publicnode.com'),
@@ -80,6 +91,7 @@ export function createRelay(env: RelayEnv) {
       gasPrice(),
       publicClient.estimateContractGas(request).catch((error: Error) => {
         const reason = /custom error '(\w+)|Error: (\w+)\(/.exec(error.message);
+        if (reason === null && !/revert/i.test(error.message)) throw error;
         throw new Refused(400, `The contract refuses this: ${reason?.[1] ?? reason?.[2] ?? 'invalid values'}.`);
       }),
     ]);
@@ -151,7 +163,14 @@ export function createRelay(env: RelayEnv) {
   }
 
   async function reportLeak(body: Record<string, unknown>, visitor: string) {
-    const args = [index(body.trapId), handle(body.leak), handle(body.mask), bytes(body.proof)] as const;
+    const report = { trapId: Number(index(body.trapId)), leak: handle(body.leak), mask: handle(body.mask), proof: bytes(body.proof) };
+    return deliver(report, () =>
+      count(reported, visitor, REPORTS_PER_VISITOR, 60 * MINUTE, 'You sent many reports this hour. Try later: the recorded run below shows everything.'),
+    );
+  }
+
+  async function deliver({ trapId, leak, mask, proof }: Report, checkVisitor = () => {}) {
+    const args = [BigInt(trapId), leak, mask, proof] as const;
     const [, , , stake] = await publicClient
       .readContract({ ...contract, functionName: 'getTrap', args: [args[0]] })
       .catch((error: Error) => {
@@ -162,10 +181,37 @@ export function createRelay(env: RelayEnv) {
     // The relay pays the stake too: it stays out of traps where a wrong report would cost real sums.
     if (stake > DEMO.bond) throw new Refused(400, 'The stake of this trap is too high for this relay.');
     await checkReportRate();
-    count(reported, visitor, REPORTS_PER_VISITOR, 60 * MINUTE, 'You sent many reports this hour. Try later: the recorded run below shows everything.');
+    checkVisitor();
     const hash = await send({ functionName: 'reportLeak', args, value: stake });
     const [event] = parseEventLogs({ abi: moletrapAbi, eventName: 'LeakReported', logs: (await confirm(hash)).logs });
     return { reportId: Number(event.args.reportId), hash };
+  }
+
+  /** Payments with nothing more to do: sent, or refused for good. The contract takes a mask once, so none is sent twice. */
+  const closed = new Set<string>();
+  let collecting: Promise<{ sent: number }> | undefined;
+
+  /** Sends the reports that arrived in Zcash payments. Whoever asks does not say which payment matters to them. */
+  async function collect() {
+    if (payments === undefined) throw new Refused(503, 'This relay takes no Zcash payment.');
+    let sent = 0;
+    for (const { id, amount, memo } of await payments()) {
+      if (closed.has(id)) continue;
+      const report = memoToReport(memo);
+      if (report === undefined || amount < ZCASH.price) {
+        closed.add(id);
+        continue;
+      }
+      try {
+        await deliver(report);
+        sent++;
+        closed.add(id);
+      } catch (error) {
+        // The contract said no: it would say it again. Anything else is tried again at the next call.
+        if (error instanceof Refused && error.status === 400) closed.add(id);
+      }
+    }
+    return { sent };
   }
 
   async function settle(body: Record<string, unknown>) {
@@ -181,6 +227,8 @@ export function createRelay(env: RelayEnv) {
     '/api/trap': openTrap,
     '/api/report': reportLeak,
     '/api/settle': settle,
+    // One search at a time, whatever the number of visitors who ask.
+    '/api/zcash': () => (collecting ??= collect().finally(() => (collecting = undefined))),
   };
 
   function count(times: Map<string, number[]>, visitor: string, most: number, period: number, refusal: string) {
@@ -195,7 +243,7 @@ export function createRelay(env: RelayEnv) {
     try {
       const { pathname } = new URL(request.url);
       if (pathname === '/api/relay' && request.method === 'GET') {
-        return json(200, { relay: wallet().account.address, contract: MOLETRAP });
+        return json(200, { relay: wallet().account.address, contract: MOLETRAP, zcash: payments !== undefined });
       }
       const action = actions[pathname];
       if (action === undefined) throw new Refused(404, 'Unknown address.');
@@ -211,6 +259,16 @@ export function createRelay(env: RelayEnv) {
       return json(502, { error: 'BSC testnet did not answer. Try again.' });
     }
   };
+}
+
+/** A damaged viewing key only turns off the payments: the rest of the relay does not need it. */
+function listPayments(viewingKey: string): (() => Promise<ZecPayment[]>) | undefined {
+  try {
+    return zecPayments(viewingKey);
+  } catch {
+    console.error('Relay error: ZEC_RELAY_VIEWING_KEY cannot be read.');
+    return undefined;
+  }
 }
 
 function parse(text: string): Record<string, unknown> {

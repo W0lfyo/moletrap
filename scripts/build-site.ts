@@ -25,7 +25,7 @@ if (process.env.VERCEL) {
   const output = '.vercel/output';
   rmSync(output, { recursive: true, force: true });
   cpSync('dist', `${output}/static`, { recursive: true });
-  for (const action of ['relay', 'trap', 'report', 'settle']) {
+  for (const action of ['relay', 'trap', 'report', 'settle', 'zcash']) {
     const folder = `${output}/functions/api/${action}.func`;
     await build({
       ...shared,

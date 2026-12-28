@@ -8,7 +8,7 @@ With Moletrap:
 
 1. Every partner locks a bond and gets **its own version** of the secret. The contract moves the last digits at random, encrypted: even the team does not know who got what.
 2. A partner leaks its version.
-3. Anyone who sees it reports it from a browser, encrypted. **No name, no wallet, no BNB**: a relay pays the gas and cannot read the report.
+3. Anyone who sees it reports it from a browser, encrypted. **No name, no BNB**: a relay pays the gas and cannot read the report. The report goes to the relay for free, without a wallet, or **inside the private message of a Zcash payment**, which pays for it.
 4. The contract compares the leak with every version without decrypting them. It publishes one number, the leaker's, and **burns its bond**. The witness gets the **24 words of a Zcash wallet** that the team filled in advance.
 
 The exact numbers go to everybody at the public announcement, when they are no longer a secret.
@@ -17,7 +17,7 @@ The exact numbers go to everybody at the public announcement, when they are no l
 
 - **BNB Chain** holds the bonds, judges and punishes. For a team that launches a token there, the deterrent lives where the money of its partners already is, and every trap locks BNB.
 - **Zama** makes the trap possible. If a version, a report or the 24 words were readable, the mole would see it is caught, or anyone would take the reward.
-- **Zcash** lets the contract reward someone it cannot name. The witness has no address to give, so it receives a whole wallet. On a public chain, everyone could then follow that money for ever. Here, one payment to a new Zcash address ends the trail.
+- **Zcash** carries the report and the reward. A payment in ZEC delivers the encrypted report: its chain shows neither who paid, nor how much, nor that it holds a report. In return, the contract can reward someone it cannot name. The witness has no address to give, so it receives a whole wallet. On a public chain, everyone could then follow that money for ever. Here, one payment to a new Zcash address ends the trail.
 
 ## Check it
 
@@ -26,8 +26,8 @@ The exact numbers go to everybody at the public announcement, when they are no l
 | The site, no wallet needed | https://moletrap.vercel.app |
 | Contract, BSC testnet | [`0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2`](https://testnet.bscscan.com/address/0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2), [source code, exact match](https://sourcify.dev/server/repo-ui/97/0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2) |
 | The whole flow, 11 transactions | [`evidence/full-flow.json`](evidence/full-flow.json): [the right report](https://testnet.bscscan.com/tx/0x6ab826fdeebe032e908a7af90de573de4a8902a2b76832670d98ba40ad932467), [the bond burned](https://testnet.bscscan.com/tx/0xe9dd9d455abe839a8d35d1d87c8531ce9e6af374acbc203fa6cff389e3f8edb3) |
-| The same flow with a funded Zcash wallet | [`evidence/funded-run.json`](evidence/funded-run.json), [step by step](docs/zcash.md#2-the-reward-is-a-funded-wallet) |
-| The 0.0089 test ZEC that the wallet of the trap then sent to the witness | [`b8d14b78…8376e7`](https://testnet.zecblock.com/tx/b8d14b785264825a58f0b7020a3993e36dec55c22602d9e72280105f3b8376e7) |
+| A report delivered by a ZEC payment, from Noir Wallet to the contract | [`evidence/zec-report.json`](evidence/zec-report.json): [the payment](https://testnet.zecblock.com/tx/b5d94b016c2dbeb53fbf2625ffb869bf7c548eac946c2766604f360146f7509b), [the report](https://testnet.bscscan.com/tx/0xb87f6fdf29d2a050c04ec741ac3db98cc72a0b7792ca35a4b29209cac18c3368), [how it works](docs/zcash.md#1-the-report-travels-in-a-zec-payment) |
+| The same flow with a funded Zcash wallet, and the 0.0089 test ZEC it then sent to the witness | [`evidence/funded-run.json`](evidence/funded-run.json), [the payment](https://testnet.zecblock.com/tx/b8d14b785264825a58f0b7020a3993e36dec55c22602d9e72280105f3b8376e7), [step by step](docs/zcash.md#3-the-reward-is-a-funded-wallet) |
 | Run the tests, and read these ZEC payments yourself | `npm ci --ignore-scripts`, then `npm test` and `npm run check-zec` |
 
 ## Who can see what
@@ -62,7 +62,7 @@ Each rule has tests that try to break it: [`test/Moletrap.test.ts`](test/Moletra
 | Encryption, random versions, comparison, bonds, burning, refunds | Real, on BSC testnet with the Zama testnet |
 | The people in the demo | The visitor plays the partners and the witness, with throwaway accounts made in the browser. One server account plays the team, pays the bonds in test BNB and relays |
 | The 24 words in the demo | Valid words, made in the browser for each trap. Their wallet is **empty** |
-| A funded Zcash wallet | Real, on the Zcash testnet, but by hand and not in the demo: see [`docs/zcash.md`](docs/zcash.md) |
+| ZEC | Real, on the Zcash testnet. The demo sends a report inside a payment, with Noir Wallet and test ZEC. The funded wallet was filled by hand and is not in the demo: see [`docs/zcash.md`](docs/zcash.md) |
 
 ## Limits
 
@@ -74,20 +74,20 @@ Each rule has tests that try to break it: [`test/Moletrap.test.ts`](test/Moletra
 - The viewing key is public in the trap. It also shows the address the reward is sent to, so the witness needs a new one.
 - Only the mask opens the answer. The site keeps it in the browser: clear the browser too early, and the reward is lost.
 - The team declares the value of the reward: the contract does not check it. A partner answers for its version, even if stolen.
-- The relay and Zama see the internet address of the witness, not the report. A relay can also refuse to send.
+- The relay and Zama see the internet address of the witness, not the report. A relay can also refuse to send, even after a ZEC payment.
 - Secrecy depends on Zama: enough of its key holders together could decrypt everything.
 - The contract is not audited, and we only ran it with Zama's testnet: see the [path to mainnet](docs/mainnet.md).
 
 ## Run it
 
-Node 22.23 or later, nothing else to install. Main versions: Solidity 0.8.27, `@fhevm/solidity` and `@fhevm/sdk` 0.14.9, Hardhat 3.25.0, viem 2.55.19.
+Node 22.23 or later, nothing else to install. Main versions: Solidity 0.8.27, `@fhevm/solidity` and `@fhevm/sdk` 0.14.9, Hardhat 3.25.0, viem 2.55.19, `@noir-wallet/sdk` 2.2.1.
 
 ```sh
 npm ci --ignore-scripts
 npm test               # local, on the Zama mock, no key needed. Types: npm run typecheck
 ```
 
-To run the site and the scripts, you need [test BNB](https://faucet.zalalena.com/bsc). For the Zcash run, see [`docs/zcash.md`](docs/zcash.md#4-run-it-yourself).
+To run the site and the scripts, you need [test BNB](https://faucet.zalalena.com/bsc). For the Zcash run, see [`docs/zcash.md`](docs/zcash.md#5-run-it-yourself).
 
 ```sh
 npm run accounts       # creates four test accounts in .env and prints their addresses

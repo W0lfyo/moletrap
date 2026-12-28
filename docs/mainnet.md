@@ -16,7 +16,7 @@ Today everything runs on test networks. This is what stands between Moletrap and
 
 The whole flow with three partners and two reports used 3,965,226 gas, that is 0.0004 BNB at 0.1 gwei, the price we paid on testnet. The protocol fees of Zama on mainnet are not included: we found no price for BNB Chain.
 
-A report costs its relay the gas and the stake. For real traps, the team would fund the relay when it opens a trap, and several relays would be better than one: a single relay can refuse to send a report.
+A report costs its relay the gas and the stake. A witness can already pay them in ZEC, at a fixed test price: a real relay would compute it, and would look for payments all the time instead of when a page asks. For real traps, the team would fund the relay when it opens a trap, and several relays would be better than one: a single relay can refuse to send a report.
 
 ## Who it is for
 

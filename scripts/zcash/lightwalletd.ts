@@ -1,60 +1,118 @@
-// Downloads a transaction from a public Zcash testnet server (lightwalletd, gRPC over HTTP/2).
-import { connect } from 'node:http2';
+// Downloads transactions from a public Zcash testnet server (lightwalletd, gRPC over HTTP/2).
+import { connect, type ClientHttp2Session } from 'node:http2';
 
 const SERVER = 'https://testnet.zec.rocks:443';
-const METHOD = '/cash.z.wallet.sdk.rpc.CompactTxStreamer/GetTransaction';
+const SERVICE = '/cash.z.wallet.sdk.rpc.CompactTxStreamer';
 
-export async function fetchTransaction(id: string): Promise<{ bytes: Uint8Array; block: number }> {
-  if (!/^[0-9a-f]{64}$/.test(id)) throw new Error('A Zcash transaction id has 64 characters.');
-  // Field 3 of the request is the id, last byte first.
-  const query = Buffer.concat([Buffer.from([3 << 3 | 2, 32]), Buffer.from(id, 'hex').reverse()]);
-  const frame = Buffer.concat([Buffer.alloc(5), query]);
-  frame.writeUInt32BE(query.length, 1);
+/** Opens one connection for all the calls of `work`. */
+async function connected<T>(work: (ask: ReturnType<typeof asker>) => Promise<T>): Promise<T> {
+  const session = connect(SERVER);
+  // The failure is reported by the calls. Without this line, it would also stop the program.
+  session.on('error', () => undefined);
+  try {
+    return await work(asker(session));
+  } finally {
+    session.destroy();
+  }
+}
 
-  const answer = await new Promise<Buffer>((resolve, reject) => {
-    const session = connect(SERVER);
-    const fail = (reason: string) => {
-      session.destroy();
-      reject(new Error(`The Zcash testnet server ${reason}.`));
-    };
-    session.setTimeout(20_000, () => fail('does not answer'));
-    session.on('error', () => fail('cannot be reached'));
-    const request = session.request({ ':method': 'POST', ':path': METHOD, 'content-type': 'application/grpc', te: 'trailers' });
+/** Calls the server, and returns the messages of its answer. */
+const asker = (session: ClientHttp2Session) => (method: string, query: Uint8Array) =>
+  new Promise<Uint8Array[]>((resolve, reject) => {
+    const fail = (reason: string) => reject(new Error(`The Zcash testnet server ${reason}.`));
+    const request = session.request({ ':method': 'POST', ':path': `${SERVICE}/${method}`, 'content-type': 'application/grpc', te: 'trailers' });
     const parts: Buffer[] = [];
     let status: unknown;
     const readStatus = (headers: Record<string, unknown>) => (status = headers['grpc-status'] ?? status);
+    request.setTimeout(20_000, () => {
+      fail('does not answer');
+      request.close();
+    });
+    request.on('error', () => fail('cannot be reached'));
     request.on('response', readStatus).on('trailers', readStatus);
     request.on('data', (part: Buffer) => parts.push(part));
     request.on('end', () => {
       if (status !== undefined && status !== '0') return fail('does not know this transaction');
-      session.close();
-      resolve(Buffer.concat(parts).subarray(5));
+      const all = Buffer.concat(parts);
+      const messages: Uint8Array[] = [];
+      // Each message comes after one byte and its length on four bytes.
+      for (let at = 0; at + 5 <= all.length; ) {
+        const end = at + 5 + all.readUInt32BE(at + 1);
+        messages.push(Uint8Array.from(all.subarray(at + 5, end)));
+        at = end;
+      }
+      resolve(messages);
     });
+    const frame = Buffer.concat([Buffer.alloc(5), query]);
+    frame.writeUInt32BE(query.length, 1);
     request.end(frame);
   });
 
-  // The answer has two fields: 1, the bytes of the transaction; 2, its block.
+type Ask = ReturnType<typeof asker>;
+
+/** Numbers and bytes of a protobuf message, with the number of their field. */
+function* fieldsOf(message: Uint8Array): Generator<[field: number, value: number | Uint8Array]> {
   let position = 0;
   const number = () => {
     let [value, shift] = [0, 0];
     for (;;) {
-      const byte = answer[position++];
+      const byte = message[position++];
+      if (byte === undefined) throw new Error('The answer of the Zcash testnet server is cut.');
       value += (byte & 127) * 2 ** shift;
       if (byte < 128) return value;
       shift += 7;
     }
   };
-  let bytes = new Uint8Array();
-  let block = 0;
-  while (position < answer.length) {
+  while (position < message.length) {
     const tag = number();
     const value = number();
-    if (tag === (2 << 3)) block = value;
-    if ((tag & 7) !== 2) continue;
-    if (tag >> 3 === 1) bytes = Uint8Array.from(answer.subarray(position, position + value));
-    position += value;
+    if ((tag & 7) === 2) yield [tag >> 3, message.slice(position, (position += value))];
+    else yield [tag >> 3, value];
   }
+}
+const field = <T extends number | Uint8Array>(message: Uint8Array, wanted: number) =>
+  [...fieldsOf(message)].find(([field]) => field === wanted)?.[1] as T | undefined;
+
+function numberField(field: number, value: number): number[] {
+  const bytes = [field << 3];
+  for (; value > 127; value = Math.floor(value / 128)) bytes.push((value % 128) | 128);
+  return [...bytes, value];
+}
+const bytesField = (field: number, bytes: ArrayLike<number>) => [(field << 3) | 2, bytes.length, ...Array.from(bytes)];
+
+/** `id` in the order of the chain: last byte first. */
+async function download(ask: Ask, id: Uint8Array): Promise<{ bytes: Uint8Array; block: number }> {
+  const [answer] = await ask('GetTransaction', Uint8Array.from(bytesField(3, id)));
+  const block = field<number>(answer, 2) ?? 0;
   // An unconfirmed transaction has no block, or a huge number that means "none".
   if (block === 0 || block > 2 ** 32) throw new Error('This transaction is not in a block yet.');
-  return { bytes, block };
+  return { bytes: field<Uint8Array>(answer, 1) ?? new Uint8Array(), block };
+}
+
+export async function fetchTransaction(id: string) {
+  if (!/^[0-9a-f]{64}$/.test(id)) throw new Error('A Zcash transaction id has 64 characters.');
+  return connected((ask) => download(ask, Buffer.from(id, 'hex').reverse()));
+}
+
+/** Private payments of the newest format, in the compact blocks of the server. */
+const [TRANSACTIONS, PRIVATE_PARTS] = [7, 9];
+
+/**
+ * Every transaction with private payments in the last blocks, except those that `known` accepts.
+ * All of them are downloaded, so the server does not learn which ones matter to us.
+ */
+export async function recentTransactions(blocks: number, known: (id: string) => boolean) {
+  return connected(async (ask) => {
+    const [tip] = await ask('GetLatestBlock', new Uint8Array());
+    const last = field<number>(tip, 1)!;
+    const range = [last - blocks + 1, last].flatMap((height, i) => bytesField(i + 1, numberField(1, height)));
+    const ids = (await ask('GetBlockRange', Uint8Array.from(range)))
+      .flatMap((block) => [...fieldsOf(block)].filter(([field]) => field === TRANSACTIONS))
+      .map(([, transaction]) => transaction as Uint8Array)
+      .filter((transaction) => field(transaction, PRIVATE_PARTS) !== undefined)
+      .map((transaction) => field<Uint8Array>(transaction, 2)!)
+      .map((bytes) => ({ bytes, id: Buffer.from(bytes).reverse().toString('hex') }))
+      .filter(({ id }) => !known(id));
+    return Promise.all(ids.map(async ({ bytes, id }) => ({ id, ...(await download(ask, bytes)) })));
+  });
 }

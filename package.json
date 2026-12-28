@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@fhevm/solidity": "0.14.9",
+    "@noir-wallet/sdk": "2.2.1",
     "@scure/bip39": "1.6.0",
     "encrypted-types": "0.0.4"
   },

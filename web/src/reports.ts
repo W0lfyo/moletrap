@@ -2,7 +2,7 @@
 // It is a trace on this computer: it stays until the visitor deletes it or starts again.
 import type { Hex } from 'viem';
 
-export type KeptReport = { trapId: number; mask: Hex; maskHandle: Hex };
+export type KeptReport = { trapId: number; mask: Hex; maskHandle: Hex; paidInZec: boolean };
 const KEY = 'moletrap-reports';
 
 export function keptReports(): KeptReport[] {

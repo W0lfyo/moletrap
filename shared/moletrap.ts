@@ -29,6 +29,13 @@ export const REPORT_COUNT_SLOT = '0x1';
 /** Same order as `BondStatus` in the contract. */
 export const BOND_STATUS = ['missing', 'posted', 'seized', 'refunded'] as const;
 
+/** Where a report can arrive in the message of a Zcash payment, on testnet. The relay holds the viewing key of this address. */
+export const ZCASH = {
+  address: 'utest1xy4q0c7d02qtajctmdj2g0vse7uk9skp8s255aczyyg4fj6z3ys7mhp4whalcy60jh4wenxannpvlrsd8ylj0qv80apw7670xy00ypa9',
+  /** In hundred-millionths of a ZEC. */
+  price: 100_000n,
+};
+
 /** The traps of the public demo: test money only. */
 export const DEMO = {
   partners: 3,

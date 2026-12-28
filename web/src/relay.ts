@@ -13,13 +13,16 @@ async function call<T>(path: string, body?: object): Promise<T> {
   return answer;
 }
 
-export const relayInfo = () => call<{ relay: Address; contract: Address }>('/api/relay');
+export const relayInfo = () => call<{ relay: Address; contract: Address; zcash: boolean }>('/api/relay');
 
 export const openTrap = (body: { partners: Address[]; secret: Hex; reward: Hex; proof: Hex }) =>
   call<{ trapId: number; created: Hex; bonds: Hex[] }>('/api/trap', body);
 
 export const sendReport = (body: { trapId: number; leak: Hex; mask: Hex; proof: Hex }) =>
   call<{ reportId: number; hash: Hex }>('/api/report', body);
+
+/** Asks the relay to look for new Zcash payments. It does not say which one is ours. */
+export const collectPayments = () => call<{ sent: number }>('/api/zcash', {});
 
 export const settleReport = (body: { reportId: number; leaker: number; proof: Hex }) =>
   call<{ hash: Hex; seizedFrom: number | null }>('/api/settle', body);

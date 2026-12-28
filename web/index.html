@@ -66,6 +66,14 @@
           <p class="hint">All three numbers must be exact. Change a digit to see what a wrong report gets. This browser keeps a trace of your report until you delete it.</p>
           <p class="error" id="form-error" role="alert"></p>
           <button type="submit" id="send-report">Report in secret</button>
+          <div id="zec-choice" hidden>
+            <button type="submit" id="pay-report" class="second">Report inside a ZEC payment</button>
+            <p class="hint">
+              Your encrypted report travels in the private message of a Zcash payment of 0.001 test ZEC. The Zcash chain
+              shows neither who pays, nor how much, nor the message. You need Noir Wallet in Testnet Mode, some test ZEC,
+              and a few minutes.
+            </p>
+          </div>
         </form>
         <ol class="progress" id="report-progress" aria-live="polite"></ol>
       </section>
@@ -113,7 +121,8 @@
           <li>The team chooses the 24 words. It could empty the wallet, or lock wrong words: the contract cannot check them.</li>
           <li>The viewing key of the wallet is public and shows where the money goes: the witness should send it to a new Zcash address.</li>
           <li>A partner answers for its version, even if someone stole it.</li>
-          <li>The relay and Zama see the internet address of the witness, not what the report says.</li>
+          <li>The relay and Zama see the internet address of the witness, not what the report says. With a ZEC payment, this page asks the relay to look for new payments, without saying which one is yours.</li>
+          <li>The relay could keep a ZEC payment and never send its report. The witness would see it: the report would not be on chain.</li>
           <li>Secrecy depends on Zama: enough of its key holders together could decrypt everything.</li>
           <li>This demo uses the test networks of BNB Chain and Zama. The contract is not audited.</li>
         </ul>

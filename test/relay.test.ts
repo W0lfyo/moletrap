@@ -17,7 +17,9 @@ import {
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 
 import { createRelay } from '../relay/handler.ts';
-import { moletrapAbi } from '../shared/moletrap.ts';
+import type { ZecPayment } from '../relay/zcash.ts';
+import { reportToMemo } from '../shared/memo.ts';
+import { moletrapAbi, ZCASH } from '../shared/moletrap.ts';
 
 const HANDLE = `0x${'11'.repeat(32)}`;
 const post = (path: string, body: unknown) =>
@@ -60,6 +62,15 @@ describe('relay', () => {
     const response = await createRelay({})(new Request('http://localhost/api/relay'), 'x');
     assert.equal(response.status, 503);
   });
+
+  it('works without Zcash when its viewing key is missing or damaged', async () => {
+    for (const ZEC_RELAY_VIEWING_KEY of [undefined, 'uviewtest1damaged']) {
+      const relay = createRelay({ RELAY_PRIVATE_KEY: generatePrivateKey(), ZEC_RELAY_VIEWING_KEY });
+      const info = await relay(new Request('http://localhost/api/relay'), 'x');
+      assert.equal(((await info.json()) as { zcash: boolean }).zcash, false);
+      assert.equal((await relay(post('/api/zcash', {}), 'x')).status, 503);
+    }
+  });
 });
 
 /** A made-up network: 40 traps exist, and every transaction would fail. Nothing leaves this computer. */
@@ -78,7 +89,7 @@ describe('relay, limits of the demo account', () => {
   const openTrap = (network: Network, visitors?: string[]) => ask('/api/trap', trap, network, visitors);
   const sendReport = (network: Network, visitors?: string[]) => ask('/api/report', report, network, visitors);
 
-  async function ask(path: string, body: object, network: Network, visitors = ['visitor'], between = () => {}) {
+  async function ask(path: string, body: object, network: Network, visitors = ['visitor'], between = () => {}, payments?: ZecPayment[]) {
     const asked: bigint[] = [];
     const answer = (method: string, params: [{ data: Hex }]) => {
       if (method === 'eth_getBalance') return `0x${network.balance.toString(16)}`;
@@ -112,7 +123,7 @@ describe('relay, limits of the demo account', () => {
     await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
     try {
       const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-      const relay = createRelay({ RELAY_PRIVATE_KEY: key, BSC_TESTNET_RPC_URL: url });
+      const relay = createRelay({ RELAY_PRIVATE_KEY: key, BSC_TESTNET_RPC_URL: url }, payments && (async () => payments));
       let response!: Response;
       for (const visitor of visitors) {
         response = await relay(post(path, body), visitor);
@@ -171,6 +182,28 @@ describe('relay, limits of the demo account', () => {
     assert.match(last.error, /You sent many reports/);
     const visitors = [...Array.from({ length: 16 }, () => 'greedy'), 'calm'];
     assert.equal((await ask('/api/report', report, network, visitors, minute)).status, 400);
+  });
+
+  /** A payment with a report for this trap, as the relay reads it. */
+  function payment(trapId: number, amount = ZCASH.price, text?: string): ZecPayment {
+    const proof = `0x0203${HANDLE.slice(2).repeat(2)}${'22'.repeat(196)}` as Hex;
+    const memo = new Uint8Array(512);
+    memo.set(new TextEncoder().encode(text ?? reportToMemo({ trapId, leak: HANDLE as Hex, mask: HANDLE as Hex, proof })));
+    return { id: `payment ${trapId}`, amount, memo };
+  }
+
+  it('sends the reports paid in ZEC, and drops for good what it cannot send', async () => {
+    const paid = [payment(1, ZCASH.price - 1n), payment(2, ZCASH.price, 'thanks!'), payment(3), payment(4)];
+    const answer = await ask('/api/zcash', {}, { balance: 10n ** 18n, deadlineIn: -60 }, ['a', 'b'], undefined, paid);
+    assert.equal(answer.status, 200);
+    // Too small, then not a report: no call. The refusal of trap 3 does not stop trap 4, and the second visit asks nothing.
+    assert.deepEqual(answer.asked, [3n, 40n, 7n, 4n, 40n, 7n]);
+  });
+
+  it('keeps a payment for later when too many reports were sent this hour', async () => {
+    const network = { balance: 10n ** 18n, deadlineIn: 60 };
+    const answer = await ask('/api/zcash', {}, network, ['a', 'b'], undefined, [payment(3)]);
+    assert.deepEqual(answer.asked, [3n, 40n, 7n, 3n, 40n, 7n]);
   });
 
   it('keeps a reserve for the traps already open', async () => {

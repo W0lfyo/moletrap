@@ -1,8 +1,34 @@
 # The Zcash side
 
-Everything here is on the Zcash testnet, with test ZEC. The payments are made by hand in Noir Wallet: the site does not move ZEC.
+Everything here is on the Zcash testnet, with test ZEC. ZEC has two jobs: it carries the report to the relay, and it is the reward.
 
-## 1. Why a wallet and not a payment
+## 1. The report travels in a ZEC payment
+
+A witness has no BNB, and a free relay must limit its visitors. So a witness can pay in ZEC, and the payment itself is the envelope:
+
+1. The browser encrypts the leak and the mask with Zama, for the contract and this relay only.
+2. The result fits in the private message of a shielded payment: 363 characters, of 512 allowed. Format: `moletrap1.<trap>.<proof>`, in [`shared/memo.ts`](../shared/memo.ts).
+3. The site hands the payment to Noir Wallet, address, amount and message filled in. Without Noir Wallet, it shows the three to copy.
+4. The relay opens every private payment of the last 150 blocks with its viewing key, and sends the reports it finds to the contract: [`relay/zcash.ts`](../relay/zcash.ts). The contract did not change.
+
+| Who | What they learn |
+|---|---|
+| The Zcash chain | That a private payment exists. Not who paid, how much, to whom, or the message |
+| The relay | The amount, the number of the trap, and encrypted values it cannot open. Not the address that paid |
+| The Zcash server that the relay asks | Nothing about our payments: the relay downloads all the private ones |
+
+The relay checks the amount against the commitment written on chain, so a payment that announces more than it holds is ignored. It needs no database: the contract takes a mask once, so a report cannot be sent twice.
+
+First real run, 28 December 2026: 0.001 test ZEC from Noir Wallet in [`b5d94b01…7509b`](https://testnet.zecblock.com/tx/b5d94b016c2dbeb53fbf2625ffb869bf7c548eac946c2766604f360146f7509b), block 4,796,379. The contract named the right partner and gave back the 24 words of an empty wallet: [`evidence/zec-report.json`](../evidence/zec-report.json). The message was pasted by hand, and a script played the relay.
+
+What it does not do:
+
+- The relay could keep the ZEC and send nothing. The witness would see that its report is not on chain, but would not be paid back.
+- Zama sees an internet address when the browser encrypts. In our demo, the page also asks the relay to look for new payments, without saying which one is its own. With few visitors, the relay can guess. A relay that looks by itself all the time would not need this call.
+- The payment must come from a private balance. The relay does not read payments made from a public address, and those would show who pays.
+- The price is fixed, 0.001 test ZEC. It is not computed from the cost in BNB.
+
+## 2. Why the reward is a wallet and not a payment
 
 A contract on BNB Chain cannot send ZEC, and the witness must not give an address. So the team fills a Zcash wallet in advance and encrypts its 24 words in the contract. The right report opens them, once.
 
@@ -14,7 +40,7 @@ With words of a public chain, everyone could follow the reward from the wallet t
 
 So the witness is not invisible: the one address it moves the reward to can be read by all. It must be new, and used for nothing else.
 
-## 2. The reward is a funded wallet
+## 3. The reward is a funded wallet
 
 One run from the trap to the ZEC, on 28 December 2026, with the [current contract](../README.md#check-it). Hashes in [`evidence/funded-run.json`](../evidence/funded-run.json).
 
@@ -33,7 +59,7 @@ Both payments of that day went to the same address of ours. A real witness must 
 
 Traps 4 to 6 of the current contract are tries of the script with a made-up, empty wallet. A first run the same day, on our [previous contract](https://testnet.bscscan.com/address/0x4792943c761AB5aC2aB242B5487ab3FC2987e3eB), ended with a payment of 0.005 ZEC (`9d12b342…afcf91`) from the same wallet, without restoring it.
 
-## 3. Check the payments
+## 4. Check the payments
 
 An explorer shows that a private payment exists, not what it holds. This command does, with public data only:
 
@@ -44,7 +70,7 @@ npm run check-zec
 
 It reads the viewing key in the trap on BSC testnet, downloads the payments of [`evidence/zcash.json`](../evidence/zcash.json) from a public Zcash server, and opens them. A payment opens only if this wallet sent it. The code is in [`scripts/zcash/`](../scripts/zcash), and [`test/zcash.test.ts`](../test/zcash.test.ts) checks its keys with the official [Zcash test vectors](https://github.com/zcash/zcash-test-vectors).
 
-## 4. Run it yourself
+## 5. Run it yourself
 
 You need Node 22.23 or later, [Noir Wallet](https://zknoir.com) in testnet mode, [test ZEC](https://faucet.testnet.valargroup.dev) and [test BNB](https://faucet.zalalena.com/bsc).
 
@@ -55,3 +81,5 @@ You need Node 22.23 or later, [Noir Wallet](https://zknoir.com) in testnet mode,
 5. Import these words in an empty Noir Wallet, and pay a new address.
 
 The viewing key of this wallet becomes public for ever: never use a wallet that holds real money.
+
+To receive reports in ZEC, create another wallet, put its viewing key in `.env` as `ZEC_RELAY_VIEWING_KEY`, and its shielded address in [`shared/moletrap.ts`](../shared/moletrap.ts). Then `npm start` shows the second button. This key stays secret: it opens every report payment.
