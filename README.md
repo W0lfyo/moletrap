@@ -26,8 +26,8 @@ The exact numbers go to everybody at the public announcement, when they are no l
 | The site, no wallet needed | https://moletrap.vercel.app |
 | Contract, BSC testnet | [`0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2`](https://testnet.bscscan.com/address/0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2), [source code, exact match](https://sourcify.dev/server/repo-ui/97/0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2) |
 | The whole flow, 11 transactions | [`evidence/full-flow.json`](evidence/full-flow.json): [the right report](https://testnet.bscscan.com/tx/0x6ab826fdeebe032e908a7af90de573de4a8902a2b76832670d98ba40ad932467), [the bond burned](https://testnet.bscscan.com/tx/0xe9dd9d455abe839a8d35d1d87c8531ce9e6af374acbc203fa6cff389e3f8edb3) |
-| The same flow with a funded Zcash wallet, on our previous contract | [`evidence/funded-run.json`](evidence/funded-run.json), [what it shows](docs/zcash.md#2-the-reward-is-a-funded-wallet) |
-| 0.005 test ZEC paid from that wallet afterwards | [`9d12b342…afcf91`](https://testnet.zecblock.com/tx/9d12b3425c4ee7508d8b6d3a515cff495c2a64646e18c6ec89c816a1b4afcf91) |
+| The same flow with a funded Zcash wallet | [`evidence/funded-run.json`](evidence/funded-run.json), [step by step](docs/zcash.md#2-the-reward-is-a-funded-wallet) |
+| The 0.0089 test ZEC taken by the witness, from the wallet restored with the 24 words of the contract | [`b8d14b78…8376e7`](https://testnet.zecblock.com/tx/b8d14b785264825a58f0b7020a3993e36dec55c22602d9e72280105f3b8376e7) |
 | Run the tests, and read these ZEC payments yourself | `npm ci --ignore-scripts`, then `npm test` and `npm run check-zec` |
 
 ## Who can see what
@@ -62,7 +62,7 @@ Each rule has tests that try to break it: [`test/Moletrap.test.ts`](test/Moletra
 | Encryption, random versions, comparison, bonds, burning, refunds | Real, on BSC testnet with the Zama testnet |
 | The people in the demo | The visitor plays the partners and the witness, with throwaway accounts made in the browser. One server account plays the team, pays the bonds in test BNB and relays |
 | The 24 words in the demo | Valid words, made in the browser for each trap. Their wallet is **empty** |
-| A funded Zcash wallet | Real, on the Zcash testnet, but by hand and not in the demo: see [`docs/zcash.md`](docs/zcash.md). Restoring the wallet from its words was a separate test |
+| A funded Zcash wallet | Real, on the Zcash testnet, but by hand and not in the demo: see [`docs/zcash.md`](docs/zcash.md) |
 
 ## Limits
 

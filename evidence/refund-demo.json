@@ -1,0 +1,22 @@
+{
+  "date": "2026-12-28T14:34:21.697Z",
+  "chainId": 97,
+  "trap5Partner1": {
+    "hash": "0x5ac4f0845d1af329f1986bd8f2271028089ea0dd8135bcc0eba6bd1aa71bce01",
+    "gas": 62477,
+    "costInTestBnb": "0.0000062477",
+    "confirmationSeconds": 0.1
+  },
+  "trap5Partner3": {
+    "hash": "0xb7432c30be4557c73728453caa6ffe52731a1a4dc9f3679cc7e123b6a5b1ab88",
+    "gas": 45377,
+    "costInTestBnb": "0.0000045377",
+    "confirmationSeconds": 0.1
+  },
+  "withdraw": {
+    "hash": "0xde610c94b919a62a750fab6fee0abf7efbae0450acdd207c3f1d7442ded22c10",
+    "gas": 30090,
+    "costInTestBnb": "0.000003009",
+    "confirmationSeconds": 1.4
+  }
+}

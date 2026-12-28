@@ -16,13 +16,16 @@ So the witness is not invisible: the one address it moves the reward to can be r
 
 ## 2. The reward is a funded wallet
 
-Run of 28 December 2026 on [`0x4792…e3eB`](https://testnet.bscscan.com/address/0x4792943c761AB5aC2aB242B5487ab3FC2987e3eB), our previous contract. It gave the bond of the mole to the team; the [current one](../README.md#check-it) burns it. The reward works the same way. Hashes in [`evidence/funded-run.json`](../evidence/funded-run.json).
+One run from the trap to the ZEC, on 28 December 2026, with the [current contract](../README.md#check-it). Hashes in [`evidence/funded-run.json`](../evidence/funded-run.json).
 
-1. The 24 words were typed in the script, encrypted, and stored in trap 4 ([`0xd933…5bf7`](https://testnet.bscscan.com/tx/0xd93395a1a53e5c8cdaae3c8ae96a3310d5f059bd5558b6a876df5718917d5bf7)). The viewing key of the wallet is public in the same trap, in `rewardWallet`.
-2. The right report ([`0x3bd2…6444`](https://testnet.bscscan.com/tx/0x3bd2716f33e90370b8e07eb24db3a73ba5342a3d0192b043944e8456c5c56444)) gave the witness the same 24 words. The bond of partner 2 was seized ([`0x43a4…d5e5`](https://testnet.bscscan.com/tx/0x43a48072f42d82845a4aa83f43d316192587e8585ba8b8c8547793fbbf11d5e5)).
-3. The wallet then paid 0.005 ZEC to a new address: [`9d12b342…afcf91`](https://testnet.zecblock.com/tx/9d12b3425c4ee7508d8b6d3a515cff495c2a64646e18c6ec89c816a1b4afcf91), block 4,792,000.
+1. **The team hides the wallet.** The 24 words of a wallet that held 0.0089 test ZEC were encrypted in trap 7 ([`0xa6a2…fcd2`](https://testnet.bscscan.com/tx/0xa6a2b579952058c19776cb4b304367644e025b5d3af5c3f9662109330e36fcd2)). Its viewing key is public in the same trap, in `rewardWallet`.
+2. **The witness reports.** The right report ([`0x49f7…32be`](https://testnet.bscscan.com/tx/0x49f793ae20c3e6e2f18693b2f39b55957296b1b93959306c3d3b0864649732be)) gave back 24 words. The bond of partner 2 was burned ([`0xa9bd…934e`](https://testnet.bscscan.com/tx/0xa9bdb64e5eb0bf9d21862093fd79669ba614057ccdf355dfed8eb7b7d7ea934e)).
+3. **The witness opens the wallet.** It had been deleted from Noir Wallet. The 24 words shown by the script, and nothing else, restored it with its balance.
+4. **The witness takes the reward.** The restored wallet sent everything it held, 0.008904 ZEC, to another wallet: [`b8d14b78…8376e7`](https://testnet.zecblock.com/tx/b8d14b785264825a58f0b7020a3993e36dec55c22602d9e72280105f3b8376e7), block 4,795,361.
 
-What this run does not show: the payment was sent from a Noir Wallet where this wallet was already open. Restoring it from its 24 words was a [separate test](risk-tests.md#2-a-zcash-wallet-restored-from-24-words).
+Steps 3 and 4 were done by hand, and one person played the team and the witness. The restoring itself leaves no trace on a blockchain: what anyone can check is that the wallet of the trap made this payment, after the report.
+
+A first run the same day, on our [previous contract](https://testnet.bscscan.com/address/0x4792943c761AB5aC2aB242B5487ab3FC2987e3eB), ended with a payment of 0.005 ZEC (`9d12b342…afcf91`) from the same wallet, without restoring it.
 
 ## 3. Check the payments
 
