@@ -1,30 +1,24 @@
 // Three things about a Zcash wallet, without any wallet software:
-// - which viewing key its 24 words give;
+// - which viewing key and which address its 24 words give;
 // - what a viewing key shows of a payment: sent (amount, receiver) or received (amount, message);
 // - the mark that a received payment leaves on chain when it is spent.
 // Written from the Zcash protocol specification, ZIP 32 and ZIP 316. `test/zcash.test.ts` checks it with official values.
 import { chacha20poly1305 } from '@noble/ciphers/chacha.js';
-import { blake2b } from '@noble/hashes/blake2.js';
+import { BinaryFF1 } from '@noble/ciphers/ff1.js';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
-import { bech32m } from '@scure/base';
 import { mnemonicToSeedSync } from '@scure/bip39';
 import { bytesToHex, bytesToNumberLE, concatBytes, hexToBytes, numberToBytesLE } from '@noble/curves/utils.js';
 
 import { poseidon } from './poseidon.ts';
 import { bitsOf, bitsOfBytes, commit, hashToPoint, Pallas, type Point } from './sinsemilla.ts';
+import { hash, readUnified, writeUnified } from './unified.ts';
 
 const { Fp, Fn } = Pallas;
-const hash = (size: number, personalization: string | Uint8Array, ...parts: Uint8Array[]) =>
-  blake2b(concatBytes(...parts), {
-    dkLen: size,
-    personalization: typeof personalization === 'string' ? utf8ToBytes(personalization) : personalization,
-  });
 const expand = (key: Uint8Array, ...parts: Uint8Array[]) => hash(64, 'Zcash_ExpandSeed', key, ...parts);
 const byte = (value: number) => Uint8Array.of(value);
-const xor = (a: Uint8Array, b: Uint8Array) => a.map((value, i) => value ^ b[i]);
 
-/** The parts of a viewing key that see private payments. `ak`, the third part, only matters to spend. */
-export type ViewingKey = { ak?: Uint8Array; nk: Uint8Array; rivk: Uint8Array };
+/** The parts of a viewing key that see private payments. */
+export type ViewingKey = { ak: Uint8Array; nk: Uint8Array; rivk: Uint8Array };
 
 /** The key that 24 words give for an account, ZIP 32 path m/32'/coin'/account'. Test coins are coin 1. */
 export function viewingKeyOfSeed(seed: Uint8Array, account = 0, coin = 1): ViewingKey {
@@ -34,7 +28,9 @@ export function viewingKeyOfSeed(seed: Uint8Array, account = 0, coin = 1): Viewi
     const child = expand(chain, byte(0x81), key, numberToBytesLE(index + 2 ** 31, 4));
     [key, chain] = [child.slice(0, 32), child.slice(32)];
   }
+  const spending = Fn.create(bytesToNumberLE(expand(key, byte(6))));
   return {
+    ak: numberToBytesLE(hashToPoint('z.cash:Orchard', utf8ToBytes('G')).multiply(spending).toAffine().x, 32),
     nk: numberToBytesLE(Fp.create(bytesToNumberLE(expand(key, byte(7)))), 32),
     rivk: numberToBytesLE(Fn.create(bytesToNumberLE(expand(key, byte(8)))), 32),
   };
@@ -42,39 +38,29 @@ export function viewingKeyOfSeed(seed: Uint8Array, account = 0, coin = 1): Viewi
 export const viewingKeyOfWords = (words: string, account = 0) => viewingKeyOfSeed(mnemonicToSeedSync(words), account);
 
 export const sameKey = (a: ViewingKey, b: ViewingKey) =>
-  bytesToHex(concatBytes(a.nk, a.rivk)) === bytesToHex(concatBytes(b.nk, b.rivk));
+  bytesToHex(concatBytes(a.ak, a.nk, a.rivk)) === bytesToHex(concatBytes(b.ak, b.nk, b.rivk));
 
-/** Reads a unified viewing key ("uview…"), ZIP 316. */
+/** Reads a unified viewing key ("uview…"). */
 export function parseViewingKey(text: string): ViewingKey {
-  const { prefix, words } = bech32m.decode(text.trim() as `${string}1${string}`, false);
-  const content = unjumble(bech32m.fromWords(words));
-  const padding = concatBytes(utf8ToBytes(prefix), new Uint8Array(16 - prefix.length));
-  if (bytesToHex(content.slice(-16)) !== bytesToHex(padding)) throw new Error('This viewing key is damaged.');
-  const ORCHARD = 3;
-  for (let i = 0; i < content.length - 16; i += 2 + content[i + 1]) {
-    if (content[i] !== ORCHARD) continue;
-    const key = content.slice(i + 2, i + 2 + 96);
-    return { ak: key.slice(0, 32), nk: key.slice(32, 64), rivk: key.slice(64) };
-  }
-  throw new Error('This viewing key sees no private payment.');
+  const key = readUnified(text);
+  if (key?.length !== 96) throw new Error('This viewing key sees no private payment.');
+  return { ak: key.slice(0, 32), nk: key.slice(32, 64), rivk: key.slice(64) };
 }
 
-/** Undoes F4Jumble, the mixing step of ZIP 316. */
-function unjumble(mixed: Uint8Array): Uint8Array {
-  const leftSize = Math.min(64, mixed.length >> 1);
-  const name = (kind: string, round: number, part: number) =>
-    concatBytes(utf8ToBytes(`UA_F4Jumble_${kind}`), Uint8Array.of(round, part & 255, part >> 8));
-  const toLeft = (round: number, right: Uint8Array) => hash(leftSize, name('H', round, 0), right);
-  const toRight = (round: number, left: Uint8Array) => {
-    const parts = Array.from({ length: Math.ceil((mixed.length - leftSize) / 64) }, (_, i) => hash(64, name('G', round, i), left));
-    return concatBytes(...parts).slice(0, mixed.length - leftSize);
+/** The first address of a wallet: diversifier, then transmission key. */
+export function addressOf(key: ViewingKey): Uint8Array {
+  const diversifierKey = expand(key.rivk, byte(0x82), key.ak, key.nk).slice(0, 32);
+  const diversifier = BinaryFF1(diversifierKey).encrypt(new Uint8Array(11));
+  return concatBytes(diversifier, pointBytes(hashToPoint('z.cash:Orchard-gd', diversifier).multiply(incomingKey(key))));
+}
+
+/** The viewing key and the address of 24 words, as text, on the test network. Noir Wallet finds the same account. */
+export function testWalletOf(words: string): { viewingKey: string; address: string } {
+  const key = viewingKeyOfWords(words);
+  return {
+    viewingKey: writeUnified('uviewtest', concatBytes(key.ak, key.nk, key.rivk)),
+    address: writeUnified('utest', addressOf(key)),
   };
-  let [left, right] = [mixed.slice(0, leftSize), mixed.slice(leftSize)];
-  left = xor(left, toLeft(1, right));
-  right = xor(right, toRight(1, left));
-  left = xor(left, toLeft(0, right));
-  right = xor(right, toRight(0, left));
-  return concatBytes(left, right);
 }
 
 export type Payment = {
@@ -92,7 +78,6 @@ const ACTION = 820;
  * Only reads the fully private format that Noir Wallet uses on testnet: no public input or output.
  */
 export function paymentsIn(transaction: Uint8Array, key: ViewingKey): Payment[] {
-  if (key.ak === undefined) throw new Error('A full viewing key is needed.');
   const outgoing = expand(key.rivk, byte(0x82), key.ak, key.nk).slice(32);
 
   const payments: Payment[] = [];
@@ -125,7 +110,6 @@ function actionsOf(transaction: Uint8Array) {
 
 /** The key that opens what a wallet receives. It cannot spend, and does not show what the wallet sends. */
 export function incomingKey({ ak, nk, rivk }: ViewingKey): bigint {
-  if (ak === undefined) throw new Error('A full viewing key is needed.');
   const bits = [ak, nk].flatMap((part) => bitsOf(bytesToNumberLE(part), 255));
   return commit('z.cash:Orchard-CommitIvk', bits, bytesToNumberLE(rivk)).toAffine().x;
 }
@@ -169,7 +153,7 @@ export function coinsIn(transaction: Uint8Array, key: ViewingKey): Coin[] {
 const changeKey = ({ ak, nk, rivk }: ViewingKey): ViewingKey => ({
   ak,
   nk,
-  rivk: numberToBytesLE(Fn.create(bytesToNumberLE(expand(rivk, byte(0x83), ak!, nk))), 32),
+  rivk: numberToBytesLE(Fn.create(bytesToNumberLE(expand(rivk, byte(0x83), ak, nk))), 32),
 });
 
 /** How many private parts a transaction has: opening each one takes about 20 milliseconds. */

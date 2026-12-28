@@ -3,8 +3,24 @@ import { describe, it } from 'node:test';
 
 import { bytesToHex, bytesToNumberLE, hexToBytes } from '@noble/curves/utils.js';
 
-import { coinsIn, disclose, incomingKey, openDisclosed, openNote, parseViewingKey, receivedIn, sameKey, viewingKeyOfSeed } from '../scripts/zcash/orchard.ts';
+import {
+  addressOf,
+  coinsIn,
+  disclose,
+  incomingKey,
+  openDisclosed,
+  openNote,
+  parseViewingKey,
+  receivedIn,
+  sameKey,
+  testWalletOf,
+  viewingKeyOfSeed,
+  viewingKeyOfWords,
+} from '../scripts/zcash/orchard.ts';
+import { readUnified } from '../scripts/zcash/unified.ts';
+import { ZCASH } from '../shared/moletrap.ts';
 import { readRewardText, writeReward } from '../shared/reward.ts';
+import { newWords } from '../shared/secret.ts';
 import real from './zcash-coins.json' with { type: 'json' };
 import official from './zcash-notes.json' with { type: 'json' };
 
@@ -25,7 +41,7 @@ describe('Zcash viewing keys, with the official test values', () => {
   it('reads a unified viewing key', () => {
     for (const { text, key } of OFFICIAL) {
       const { ak, nk, rivk } = parseViewingKey(text);
-      assert.equal([ak!, nk, rivk].map(bytesToHex).join(''), key);
+      assert.equal([ak, nk, rivk].map(bytesToHex).join(''), key);
     }
     const damaged = OFFICIAL[0].text.replace('cgrq', 'cgrp');
     assert.throws(() => parseViewingKey(damaged), /checksum/i);
@@ -34,11 +50,28 @@ describe('Zcash viewing keys, with the official test values', () => {
   it('finds the viewing key of a seed, for each account', () => {
     for (const [account, { text, key }] of OFFICIAL.entries()) {
       const found = viewingKeyOfSeed(SEED, account, 133);
-      assert.deepEqual(found.nk, hexToBytes(key.slice(64, 128)));
-      assert.deepEqual(found.rivk, hexToBytes(key.slice(128)));
+      assert.equal([found.ak, found.nk, found.rivk].map(bytesToHex).join(''), key);
       assert.ok(sameKey(found, parseViewingKey(text)));
       assert.ok(!sameKey(viewingKeyOfSeed(SEED, account + 1, 133), parseViewingKey(text)));
     }
+  });
+});
+
+describe('Zcash wallets made by the site', () => {
+  it('finds the first address of a viewing key, with the official test values', () => {
+    for (const { ak, nk, rivk, address } of official.keys) {
+      assert.equal(bytesToHex(addressOf({ ak: hexToBytes(ak), nk: hexToBytes(nk), rivk: hexToBytes(rivk) })), address);
+    }
+  });
+
+  it('writes a viewing key and an address that read back the same', () => {
+    const words = newWords();
+    const { viewingKey, address } = testWalletOf(words);
+    assert.ok(sameKey(parseViewingKey(viewingKey), viewingKeyOfWords(words)));
+    assert.deepEqual(readUnified(address), addressOf(viewingKeyOfWords(words)));
+    // Same length and same start as an address made by Noir Wallet.
+    assert.equal(address.length, ZCASH.address.length);
+    assert.match(address, /^utest1/);
   });
 });
 
