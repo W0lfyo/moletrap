@@ -3,7 +3,7 @@ import { formatEther } from 'viem';
 
 import fullFlow from '../../evidence/full-flow.json' with { type: 'json' };
 import { formatOpening, formatPrice, formatSupply } from '../../shared/leak.ts';
-import { DEMO, EXPLORER, FUNDED_BY_HAND, MOLETRAP } from '../../shared/moletrap.ts';
+import { DEMO, EXPLORER, MOLETRAP, OPEN_TRAP } from '../../shared/moletrap.ts';
 import { newWords, packPlan, unpackPlan, wordsToReward, type LaunchPlan } from '../../shared/secret.ts';
 import { chain, contract } from './chain.ts';
 import { openTrap, relayInfo } from './relay.ts';
@@ -195,7 +195,7 @@ $('recorded').append(
 );
 $('footer').append('Contract: ', link(`${EXPLORER}/address/${MOLETRAP}`, MOLETRAP));
 
-showReward($('reward'), FUNDED_BY_HAND.trapId);
+showReward($('reward'), OPEN_TRAP);
 
 // Zama takes a second or two to load: start early. If it fails, the first click tries again.
 zama().catch(() => undefined);

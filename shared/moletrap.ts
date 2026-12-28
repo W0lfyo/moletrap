@@ -34,6 +34,9 @@ export const ZCASH = {
   price: 100_000n,
 };
 
+/** Opened from the team page and filled with Noir Wallet, until 31 January 2027. The home page shows its reward. */
+export const OPEN_TRAP = 24;
+
 /** Trap 7 was opened before the site wrote the payment next to the viewing key. This payment left 0.008928 ZEC in its wallet. */
 export const FUNDED_BY_HAND = { trapId: 7, payment: '9d12b3425c4ee7508d8b6d3a515cff495c2a64646e18c6ec89c816a1b4afcf91' };
 

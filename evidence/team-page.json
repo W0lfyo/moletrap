@@ -1,0 +1,18 @@
+{
+  "site": "https://moletrap.vercel.app",
+  "contract": "0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2",
+  "trapId": 24,
+  "opened": "2026-12-28T23:39:17.000Z",
+  "closes": "2027-01-31T23:59:00.000Z",
+  "zcashPayment": "f4075829878391efdfac5666478723f4b4e070960051bbf72f3c5e0fec460220",
+  "zcashBlock": 4796608,
+  "createTrap": {
+    "hash": "0x7a0df29a8aba3a351b09c4a026b5f04c2479018b5c6c5215ac06b853fdc319bd",
+    "gasUsed": 788041
+  },
+  "postBond": {
+    "partner": 1,
+    "hash": "0x8c7c5e8586e76b10a210ea36c2d72313533ef9459b8d2dc1cc2f8661c3e5fffc",
+    "gasUsed": 230379
+  }
+}

@@ -57,6 +57,8 @@ The [team page](https://moletrap.vercel.app/team) does it in this order:
 
 So this page never writes a payment in a trap before the money is there.
 
+**A real one: trap 24**, on 28 December 2026, from the public site with Noir Wallet. The payment of 0.01 test ZEC is [`f4075829…460220`](https://testnet.zecblock.com/tx/f4075829878391efdfac5666478723f4b4e070960051bbf72f3c5e0fec460220), block 4,796,608. Then came [the trap](https://testnet.bscscan.com/tx/0x7a0df29a8aba3a351b09c4a026b5f04c2479018b5c6c5215ac06b853fdc319bd) and [the bond of partner 1](https://testnet.bscscan.com/tx/0x8c7c5e8586e76b10a210ea36c2d72313533ef9459b8d2dc1cc2f8661c3e5fffc). One person played the team and partner 1, with the same account. It is open until 31 January 2027: look inside with `npm run check-zec -- 24`. Hashes in [`evidence/team-page.json`](../evidence/team-page.json).
+
 ### How the site reads the reward
 
 A browser cannot talk to a Zcash server, so the relay does it, with public data only: [`scripts/zcash/reward.ts`](../scripts/zcash/reward.ts).

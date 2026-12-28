@@ -62,7 +62,7 @@ Each rule has tests that try to break it: [`test/Moletrap.test.ts`](test/Moletra
 | Encryption, random versions, comparison, bonds, burning, refunds | Real, on BSC testnet with the Zama testnet |
 | The people in the demo | The visitor plays the partners and the witness, with throwaway accounts made in the browser. One server account plays the team, pays the bonds in test BNB and relays. On the pages for teams and partners, nobody is played: each uses its own BNB Chain wallet |
 | The 24 words in the demo | Valid words, made in the browser for each trap. Their wallet is **empty**. On the team page, Noir Wallet fills it |
-| ZEC | Real, on the Zcash testnet. The demo sends a report inside a payment, with Noir Wallet and test ZEC. The site reads the money of a reward wallet live, on trap 7: it was filled by hand, then spent. See [`docs/zcash.md`](docs/zcash.md#how-the-site-reads-the-reward) |
+| ZEC | Real, on the Zcash testnet. The demo sends a report inside a payment, with Noir Wallet and test ZEC. [Trap 24](https://moletrap.vercel.app/report?trap=24) was filled from the team page with Noir Wallet and stays open until 31 January 2027: the site reads its money live. See [`docs/zcash.md`](docs/zcash.md#how-a-team-fills-the-reward) |
 
 ## Limits
 
