@@ -26,9 +26,9 @@ The exact numbers go to everybody at the public announcement, when they are no l
 | The site, no wallet needed | https://moletrap.vercel.app |
 | Contract, BSC testnet | [`0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2`](https://testnet.bscscan.com/address/0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2), [source code, exact match](https://sourcify.dev/server/repo-ui/97/0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2) |
 | The whole flow, 11 transactions | [`evidence/full-flow.json`](evidence/full-flow.json): [the right report](https://testnet.bscscan.com/tx/0x6ab826fdeebe032e908a7af90de573de4a8902a2b76832670d98ba40ad932467), [the bond burned](https://testnet.bscscan.com/tx/0xe9dd9d455abe839a8d35d1d87c8531ce9e6af374acbc203fa6cff389e3f8edb3) |
-| A report delivered by a ZEC payment, from Noir Wallet to the contract | [`evidence/zec-report.json`](evidence/zec-report.json): [the payment](https://testnet.zecblock.com/tx/b5d94b016c2dbeb53fbf2625ffb869bf7c548eac946c2766604f360146f7509b), [the report](https://testnet.bscscan.com/tx/0xb87f6fdf29d2a050c04ec741ac3db98cc72a0b7792ca35a4b29209cac18c3368), [how it works](docs/zcash.md#1-the-report-travels-in-a-zec-payment) |
+| A report sent from the site inside a ZEC payment, with Noir Wallet | [`evidence/zec-site.json`](evidence/zec-site.json): [the payment](https://testnet.zecblock.com/tx/17a072df3b50928a55977e683abbfde304492ebba48d0190a294d1d4b47e7e0e), [the report](https://testnet.bscscan.com/tx/0x5630bba8a5c1c3468d7087096e1658d22a60842d4ac0e0951ad3dbb52bba710f), [the bond burned](https://testnet.bscscan.com/tx/0x5a7cf0a5a47419971e20da0fd1d303288dbec8cf2eeabc26c43026bbf99d9f19), [how it works](docs/zcash.md#1-the-report-travels-in-a-zec-payment) |
 | The same flow with a funded Zcash wallet, and the 0.0089 test ZEC it then sent to the witness | [`evidence/funded-run.json`](evidence/funded-run.json), [the payment](https://testnet.zecblock.com/tx/b8d14b785264825a58f0b7020a3993e36dec55c22602d9e72280105f3b8376e7), [step by step](docs/zcash.md#3-the-reward-is-a-funded-wallet) |
-| Run the tests, and read these ZEC payments yourself | `npm ci --ignore-scripts`, then `npm test` and `npm run check-zec` |
+| Run the tests, open these ZEC payments and find the report yourself | `npm ci --ignore-scripts`, then `npm test` and `npm run check-zec` |
 
 ## Who can see what
 

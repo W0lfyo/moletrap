@@ -1,11 +1,29 @@
-// Opens the Zcash payments of the recorded run with public data only: BSC testnet and Zcash testnet.
-import { fundedRun, keyOfLastRun, payments } from './zcash/evidence.ts';
+// Opens the Zcash payments of the recorded runs with public data only: BSC testnet and Zcash testnet.
+import { memoToReport } from '../shared/memo.ts';
+import { ZCASH } from '../shared/moletrap.ts';
+import { findReport, readReport } from '../web/src/zama.ts';
+import { fundedRun, keyOfLastRun, paidReport, payments } from './zcash/evidence.ts';
 import { fetchTransaction } from './zcash/lightwalletd.ts';
-import { parseViewingKey, paymentsIn } from './zcash/orchard.ts';
+import { openDisclosed, parseViewingKey, paymentsIn } from './zcash/orchard.ts';
 
 const { contract, trapId } = fundedRun();
 
-async function check() {
+/** From the message of the payment to the verdict of the contract. */
+async function checkReport() {
+  const { zcashPayment, opening, trapId, reportId, leaker } = paidReport();
+  const { bytes, block } = await fetchTransaction(zcashPayment);
+  const payment = openDisclosed(bytes, opening);
+  const report = payment && memoToReport(payment.memo);
+  if (!report || payment.amount < ZCASH.price) throw new Error(`${zcashPayment} holds no paid report.`);
+  const found = await findReport(report.mask);
+  if (report.trapId !== trapId || found !== reportId) throw new Error('The report of this payment is not on BSC testnet.');
+  const verdict = await readReport(found);
+  if (!verdict.settled || verdict.leaker !== leaker) throw new Error('The contract gave another verdict.');
+  console.log(`Block ${block}: ${Number(payment.amount) / 1e8} ZEC paid with a report inside. (${zcashPayment})`);
+  console.log(`The same encrypted report is report ${found} of trap ${trapId} on BSC testnet: partner ${leaker} is the mole.`);
+}
+
+async function checkReward() {
   const key = parseViewingKey(await keyOfLastRun());
   console.log(`Trap ${trapId} of ${contract}: viewing key of the reward wallet read on BSC testnet.`);
 
@@ -22,7 +40,8 @@ async function check() {
 }
 
 try {
-  await check();
+  await checkReport();
+  await checkReward();
 } catch (error) {
   console.error(`FAILED: ${(error as Error).message}`);
   process.exitCode = 1;

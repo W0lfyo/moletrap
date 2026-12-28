@@ -7,7 +7,7 @@ import { blake2b } from '@noble/hashes/blake2.js';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
 import { bech32m } from '@scure/base';
 import { mnemonicToSeedSync } from '@scure/bip39';
-import { bytesToHex, bytesToNumberLE, concatBytes, numberToBytesLE } from '@noble/curves/utils.js';
+import { bytesToHex, bytesToNumberLE, concatBytes, hexToBytes, numberToBytesLE } from '@noble/curves/utils.js';
 
 import { bitsOf, bitsOfBytes, commit, hashToPoint, Pallas, type Point } from './sinsemilla.ts';
 
@@ -138,20 +138,52 @@ export type Received = {
 /** The payments that a wallet received in a transaction. */
 export function receivedIn(transaction: Uint8Array, key: bigint): Received[] {
   return actionsOf(transaction)
-    .map((part) => openNote({ nullifier: part(32, 64), commitment: part(96, 128), ephemeral: part(128, 160), sealed: part(160, 740) }, key))
+    .map((part) => openNote(noteOf(part), key))
     .filter((note) => note !== undefined);
+}
+const noteOf = (part: (from: number, to: number) => Uint8Array): SealedNote => ({
+  nullifier: part(32, 64),
+  commitment: part(96, 128),
+  ephemeral: part(128, 160),
+  sealed: part(160, 740),
+});
+
+/** What the receiver can publish so that anyone opens one payment, and only that one. In hexadecimal. */
+export type Disclosure = { action: number; key: string; receiver: string };
+
+export function disclose(transaction: Uint8Array, key: bigint): Disclosure[] {
+  return actionsOf(transaction).flatMap((part, action) => {
+    const note = noteOf(part);
+    if (openNote(note, key) === undefined) return [];
+    const cipherKey = cipherKeyOf(note, key);
+    const base = hashToPoint('z.cash:Orchard-gd', open(cipherKey, note.sealed)!.slice(1, 12));
+    return [{ action, key: bytesToHex(cipherKey), receiver: bytesToHex(pointBytes(base.multiply(key))) }];
+  });
+}
+
+export function openDisclosed(transaction: Uint8Array, { action, key, receiver }: Disclosure): Received | undefined {
+  const note = noteOf(actionsOf(transaction)[action]);
+  const plain = open(hexToBytes(key), note.sealed);
+  return plain && checkNote(note, plain, hexToBytes(receiver));
 }
 
 type SealedNote = { nullifier: Uint8Array; commitment: Uint8Array; ephemeral: Uint8Array; sealed: Uint8Array };
 
 /** Opens a payment as its receiver. The sender could write any amount: only the one in the commitment is real. */
-export function openNote({ nullifier, commitment, ephemeral, sealed }: SealedNote, key: bigint): Received | undefined {
-  const shared = pointFrom(ephemeral).multiply(key);
-  const plain = open(hash(32, 'Zcash_OrchardKDF', pointBytes(shared), ephemeral), sealed);
+export function openNote(note: SealedNote, key: bigint): Received | undefined {
+  const plain = open(cipherKeyOf(note, key), note.sealed);
   if (plain === undefined) return undefined;
-  const [kind, amount, seed] = [plain[0], plain.slice(12, 20), plain.slice(20, 52)];
   const base = hashToPoint('z.cash:Orchard-gd', plain.slice(1, 12));
-  const [g, pk] = [pointBytes(base), pointBytes(base.multiply(key))];
+  return checkNote(note, plain, pointBytes(base.multiply(key)));
+}
+
+const cipherKeyOf = ({ ephemeral }: SealedNote, key: bigint) =>
+  hash(32, 'Zcash_OrchardKDF', pointBytes(pointFrom(ephemeral).multiply(key)), ephemeral);
+
+/** Computes the commitment again from the opened payment and its receiver `pk`. */
+function checkNote({ nullifier, commitment }: SealedNote, plain: Uint8Array, pk: Uint8Array): Received | undefined {
+  const [kind, amount, seed] = [plain[0], plain.slice(12, 20), plain.slice(20, 52)];
+  const g = pointBytes(hashToPoint('z.cash:Orchard-gd', plain.slice(1, 12)));
   const psi = Fp.create(bytesToNumberLE(expand(seed, byte(9), nullifier)));
   // Payments of kind 3, the newest, tie the random number to the whole payment (ZIP 2005).
   const source = kind === 3 ? [byte(11), g, pk, amount, nullifier, numberToBytesLE(psi, 32)] : [byte(5), nullifier];

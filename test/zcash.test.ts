@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 
 import { bytesToHex, bytesToNumberLE, hexToBytes } from '@noble/curves/utils.js';
 
-import { incomingKey, openNote, parseViewingKey, sameKey, viewingKeyOfSeed } from '../scripts/zcash/orchard.ts';
+import { disclose, incomingKey, openDisclosed, openNote, parseViewingKey, receivedIn, sameKey, viewingKeyOfSeed } from '../scripts/zcash/orchard.ts';
 import official from './zcash-notes.json' with { type: 'json' };
 
 /** From zcash-test-vectors (unified_full_viewing_keys.json), accounts 0 and 1 of the seed 00 01 02 … 1f, real coins. */
@@ -67,5 +67,24 @@ describe('Zcash payments received, with the official test values', () => {
       assert.equal(openNote({ ...note, commitment: lie }, reader), undefined);
       assert.equal(openNote(note, reader + 1n), undefined);
     }
+  });
+
+  it('lets the receiver publish one payment, and nothing about its other payments', () => {
+    const [mine, other] = official.notes;
+    // A transaction with two private parts: only the bytes that the code reads are filled in.
+    const transaction = new Uint8Array(26 + 2 * 820);
+    transaction[25] = 2;
+    for (const [i, note] of [other, mine].entries()) {
+      const places = [[32, note.nullifier], [96, note.commitment], [128, note.ephemeral], [160, note.sealed]] as const;
+      for (const [place, value] of places) transaction.set(hexToBytes(value), 26 + i * 820 + place);
+    }
+    const reader = bytesToNumberLE(hexToBytes(mine.key));
+    const [shown, ...rest] = disclose(transaction, reader);
+    assert.equal(rest.length, 0);
+    assert.equal(shown.action, 1);
+    assert.deepEqual(openDisclosed(transaction, shown), receivedIn(transaction, reader)[0]);
+    // The published key opens neither the other part, nor a payment to someone else.
+    assert.equal(openDisclosed(transaction, { ...shown, action: 0 }), undefined);
+    assert.equal(openDisclosed(transaction, { ...shown, receiver: other.commitment }), undefined);
   });
 });

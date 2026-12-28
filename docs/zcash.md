@@ -19,7 +19,12 @@ A witness has no BNB, and a free relay must limit its visitors. So a witness can
 
 The relay checks the amount against the commitment written on chain, so a payment that announces more than it holds is ignored. It needs no database: the contract takes a mask once, so a report cannot be sent twice.
 
-First real run, 28 December 2026: 0.001 test ZEC from Noir Wallet in [`b5d94b01…7509b`](https://testnet.zecblock.com/tx/b5d94b016c2dbeb53fbf2625ffb869bf7c548eac946c2766604f360146f7509b), block 4,796,379. The contract named the right partner and gave back the 24 words of an empty wallet: [`evidence/zec-report.json`](../evidence/zec-report.json). The message was pasted by hand, and a script played the relay.
+Two real runs on 28 December 2026, 0.001 test ZEC each:
+
+- **From the site, with its button and Noir Wallet**, site and relay running on our computer: [`17a072df…7e7e0e`](https://testnet.zecblock.com/tx/17a072df3b50928a55977e683abbfde304492ebba48d0190a294d1d4b47e7e0e), block 4,796,417. The relay found the payment alone. The contract named partner 2 and burned its bond: [`evidence/zec-site.json`](../evidence/zec-site.json).
+- Before it, with the message pasted by hand and a script in place of the site: [`b5d94b01…f7509b`](https://testnet.zecblock.com/tx/b5d94b016c2dbeb53fbf2625ffb869bf7c548eac946c2766604f360146f7509b), [`evidence/zec-report.json`](../evidence/zec-report.json).
+
+**Anyone can check the first one.** We published the key of that single payment, not the viewing key of the relay. `npm run check-zec` uses it to open the message, checks the amount against the commitment, and finds the same encrypted report on BSC testnet.
 
 What it does not do:
 
@@ -61,14 +66,14 @@ Traps 4 to 6 of the current contract are tries of the script with a made-up, emp
 
 ## 4. Check the payments
 
-An explorer shows that a private payment exists, not what it holds. This command does, with public data only:
+An explorer shows that a private payment exists, not what it holds. This command does, with public data only. It starts with the report of section 1, then opens the payments of the reward:
 
 ```sh
 npm ci --ignore-scripts
 npm run check-zec
 ```
 
-It reads the viewing key in the trap on BSC testnet, downloads the payments of [`evidence/zcash.json`](../evidence/zcash.json) from a public Zcash server, and opens them. A payment opens only if this wallet sent it. The code is in [`scripts/zcash/`](../scripts/zcash), and [`test/zcash.test.ts`](../test/zcash.test.ts) checks its keys with the official [Zcash test vectors](https://github.com/zcash/zcash-test-vectors).
+For the reward, it reads the viewing key in the trap on BSC testnet, downloads the payments of [`evidence/zcash.json`](../evidence/zcash.json) from a public Zcash server, and opens them. A payment opens only if this wallet sent it. The code is in [`scripts/zcash/`](../scripts/zcash), and [`test/zcash.test.ts`](../test/zcash.test.ts) checks its keys with the official [Zcash test vectors](https://github.com/zcash/zcash-test-vectors).
 
 ## 5. Run it yourself
 
