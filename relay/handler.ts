@@ -23,6 +23,8 @@ const MAX_GAS_PRICE = 1_000_000_000n;
 const RESERVE = 1_000_000_000_000_000n;
 const MAX_BODY = 20_000;
 const REQUESTS_PER_MINUTE = 12;
+/** For all visitors together, counted on chain. It keeps one visitor from emptying the demo account. */
+const TRAPS_PER_HOUR = 30n;
 
 export type RelayEnv = { RELAY_PRIVATE_KEY?: string; BSC_TESTNET_RPC_URL?: string; RELAY_RESERVE_WEI?: string };
 
@@ -92,6 +94,7 @@ export function createRelay(env: RelayEnv) {
     if ((await publicClient.getBalance({ address: wallet().account.address })) < reserve) {
       throw new Refused(503, 'The demo account is out of test BNB. The recorded run below still shows everything.');
     }
+    await checkDemoRate();
     const deadline = BigInt(Math.floor(Date.now() / 1000) + DEMO.secondsOpen);
     const created = await send({
       functionName: 'createTrap',
@@ -104,6 +107,20 @@ export function createRelay(env: RelayEnv) {
     );
     await Promise.all(bonds.map(confirm));
     return { trapId: Number(trapId), created, bonds };
+  }
+
+  /** A demo trap stays open for an hour: if the 30th last one is still open, 30 were made in an hour. */
+  async function checkDemoRate() {
+    const count = await publicClient.readContract({ ...contract, functionName: 'trapCount' });
+    if (count < TRAPS_PER_HOUR) return;
+    const [team, deadline] = await publicClient.readContract({
+      ...contract,
+      functionName: 'getTrap',
+      args: [count - TRAPS_PER_HOUR],
+    });
+    if (team === wallet().account.address && deadline > BigInt(Math.floor(Date.now() / 1000))) {
+      throw new Refused(503, 'Too many traps this hour. Try later: the recorded run below shows everything.');
+    }
   }
 
   async function reportLeak(body: Record<string, unknown>) {
