@@ -17,7 +17,9 @@ const payer = relay;
 const partners = [1, 2, 3].map(() => privateKeyToAccount(generatePrivateKey()));
 const MOLE = 2;
 
-export const tellStory = (name: string, words: string, rewardWallet: string) =>
+type Reward = { words: string; mask: bigint };
+
+export const tellStory = (name: string, words: string, rewardWallet: string, onReward?: (reward: Reward) => void) =>
   run(name, async () => {
     const { address } = JSON.parse(readFileSync('deployments/bsc-testnet.json', 'utf8')) as { address: Address };
     const moletrap = await viem.getContractAt('Moletrap', address);
@@ -94,6 +96,7 @@ export const tellStory = (name: string, words: string, rewardWallet: string) =>
       const [event] = parseEventLogs({ abi: moletrap.abi, eventName: 'LeakReported', logs });
       reports.push(event.args.reportId);
     }
+    report.rightReportId = Number(reports[1]);
 
     // 5. Anyone reads the public results: the number of the leaker, and the masked answer.
     const results = await timed('both results are public', () =>
@@ -116,10 +119,11 @@ export const tellStory = (name: string, words: string, rewardWallet: string) =>
     if (results[0].leaker !== 0 || results[0].words !== undefined) throw new Error('The wrong report got something.');
     if (results[1].leaker !== MOLE) throw new Error(`Expected partner ${MOLE}, got ${results[1].leaker}.`);
     if (results[1].words !== words) throw new Error('The witness did not get the 24 words of the team.');
+    onReward?.({ words: results[1].words, mask: masks[1] });
     report.wrongReportResult = 'nobody, no words';
     report.rightReportResult = `partner ${MOLE}, and the 24 words the team had encrypted`;
 
-    // 6. The results are written on chain: the bond of the mole goes to the team.
+    // 6. The results are written on chain: the bond of the mole is burned, the team earns nothing.
     nonce = await publicClient.getTransactionCount({ address: relay.account.address });
     const settlements: Hex[] = [];
     for (const { reportId, leaker, proof } of results) {
@@ -129,7 +133,7 @@ export const tellStory = (name: string, words: string, rewardWallet: string) =>
     await record('settleRightReport', settlements[1]);
     const [, , seized] = await moletrap.read.getPartner([trapId, BigInt(MOLE)]);
     if (seized !== 2) throw new Error('The bond was not seized.');
-    await record('teamWithdrawsTheBond', await moletrap.write.withdraw());
+    if ((await moletrap.read.credits([team.account.address])) !== 0n) throw new Error('The team earned something.');
 
     // 7. After the deadline, the two honest partners are refunded.
     const wait = Number(deadline) + 3 - Date.now() / 1000;

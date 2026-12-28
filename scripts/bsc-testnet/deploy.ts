@@ -1,10 +1,13 @@
 // Deploys Moletrap on BSC testnet and saves its address for the site and the full-flow script.
 import { mkdirSync, writeFileSync } from 'node:fs';
 
-import { record, report, run, viem } from './setup.ts';
+import { record, relay, report, run, viem } from './setup.ts';
 
 await run('deployment', async () => {
-  const { contract, deploymentTransaction } = await viem.sendDeploymentTransaction('Moletrap');
+  // The contract has no owner: the account that deploys it gets no right.
+  const { contract, deploymentTransaction } = await viem.sendDeploymentTransaction('Moletrap', [], {
+    client: { wallet: relay },
+  });
   const receipt = await record('deploy', deploymentTransaction.hash);
   report.contract = contract.address;
   mkdirSync('deployments', { recursive: true });

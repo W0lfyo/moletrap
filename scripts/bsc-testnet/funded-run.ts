@@ -1,11 +1,15 @@
 // The whole story with the 24 words of a Zcash testnet wallet that already holds test ZEC.
-// The words are typed here, never shown and never written to a file.
+// The words are typed here in secret. At the end, the witness sees the words that the contract gave back.
+import { writeFileSync } from 'node:fs';
 import { stdin, stdout } from 'node:process';
 import { createInterface } from 'node:readline';
 
 import { wordlist } from '@scure/bip39/wordlists/english';
+import { toHex } from 'viem';
 
 import { wordsToReward } from '../../shared/secret.ts';
+import { parseViewingKey, sameKey, viewingKeyOfWords } from '../zcash/orchard.ts';
+import { keyOfLastRun } from '../zcash/evidence.ts';
 
 if (!stdin.isTTY) {
   console.error('Run this in a terminal: it asks for the words.');
@@ -71,9 +75,30 @@ async function askWords(): Promise<string> {
   }
 }
 
+async function askViewingKey(words: string): Promise<string> {
+  for (;;) {
+    const typed = await ask('Viewing key of this wallet (paste it, or press Enter to use the one of the last run): ', false);
+    try {
+      const key = typed || (await keyOfLastRun());
+      if (sameKey(parseViewingKey(key), viewingKeyOfWords(words))) return key;
+      console.log('  This viewing key belongs to another wallet.');
+    } catch (error) {
+      console.log(`  This viewing key cannot be read: ${(error as Error).message}`);
+    }
+  }
+}
+
 const words = await askWords();
 console.log('\nThe 24 words are valid.');
-const viewingKey = await ask('Viewing key of this wallet (paste it, or press Enter to skip): ', false);
+const viewingKey = await askViewingKey(words);
+console.log('The viewing key belongs to these words. The run takes about 3 minutes.\n');
 
 const { tellStory } = await import('./story.ts');
-await tellStory('funded-run', words, viewingKey || 'Funded test wallet, viewing key not published');
+await tellStory('funded-run', words, viewingKey, (reward) => {
+  // Whoever has this mask can read the 24 words on chain: it stays out of git until the wallet is empty.
+  writeFileSync('witness-mask.txt', `${toHex(reward.mask, { size: 32 })}\n`);
+  console.log('\nThe witness opens the answer of the contract. The 24 words of the reward:\n');
+  const list = reward.words.split(' ').map((word, i) => `${String(i + 1).padStart(2)}. ${word}`.padEnd(14));
+  for (let i = 0; i < 24; i += 4) console.log(`  ${list.slice(i, i + 4).join('')}`);
+  console.log('');
+});
