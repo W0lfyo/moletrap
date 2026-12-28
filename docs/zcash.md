@@ -19,10 +19,11 @@ A witness has no BNB, and a free relay must limit its visitors. So a witness can
 
 The relay checks the amount against the commitment written on chain, so a payment that announces more than it holds is ignored. It needs no database: the contract takes a mask once, so a report cannot be sent twice.
 
-Two real runs on 28 December 2026, 0.001 test ZEC each:
+Three real runs on 28 December 2026, 0.001 test ZEC each:
 
-- **From the site, with its button and Noir Wallet**, site and relay running on our computer: [`17a072df…7e7e0e`](https://testnet.zecblock.com/tx/17a072df3b50928a55977e683abbfde304492ebba48d0190a294d1d4b47e7e0e), block 4,796,417. The relay found the payment alone. The contract named partner 2 and burned its bond: [`evidence/zec-site.json`](../evidence/zec-site.json).
-- Before it, with the message pasted by hand and a script in place of the site: [`b5d94b01…f7509b`](https://testnet.zecblock.com/tx/b5d94b016c2dbeb53fbf2625ffb869bf7c548eac946c2766604f360146f7509b), [`evidence/zec-report.json`](../evidence/zec-report.json).
+- **From the public site, with its button and Noir Wallet**: [`3f86a772…d9618c`](https://testnet.zecblock.com/tx/3f86a772ad3176af072a39a53cfb6de51a3038489ba579a4b731f96262d9618c), block 4,796,457. The relay found the payment alone, and its report was on BSC testnet 32 seconds after the time of the Zcash block. The contract named partner 1 and burned its bond: [`evidence/zec-site.json`](../evidence/zec-site.json).
+- The same with the site on our computer: [`17a072df…7e7e0e`](https://testnet.zecblock.com/tx/17a072df3b50928a55977e683abbfde304492ebba48d0190a294d1d4b47e7e0e).
+- Before them, with the message pasted by hand and a script in place of the site: [`b5d94b01…f7509b`](https://testnet.zecblock.com/tx/b5d94b016c2dbeb53fbf2625ffb869bf7c548eac946c2766604f360146f7509b), [`evidence/zec-report.json`](../evidence/zec-report.json).
 
 **Anyone can check the first one.** We published the key of that single payment, not the viewing key of the relay. `npm run check-zec` uses it to open the message, checks the amount against the commitment, and finds the same encrypted report on BSC testnet.
 

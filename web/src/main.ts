@@ -42,12 +42,12 @@ function el<K extends keyof HTMLElementTagNameMap>(
 const link = (href: string, text: string) => el('a', { href, target: '_blank', rel: 'noreferrer' }, text);
 const txLink = (hash: string, text = 'transaction') => link(`${EXPLORER}/tx/${hash}`, text);
 
-/** One line per real step. It turns green only when the step has succeeded. */
-async function step<T>(list: string, text: string, action: () => Promise<T>, done?: (result: T) => (Node | string)[]) {
+/** One line per real step. It turns green only when the step has succeeded. A long step can change its text with `say`. */
+async function step<T>(list: string, text: string, action: (say: (text: string) => void) => Promise<T>, done?: (result: T) => (Node | string)[]) {
   const line = el('li', {}, text);
   $(list).append(line);
   try {
-    const result = await action();
+    const result = await action((now) => (line.textContent = now));
     line.className = 'done';
     line.replaceChildren(...(done?.(result) ?? [text]));
     return result;
@@ -276,8 +276,8 @@ async function payReport(sealed: Report, wallet: Wallet | undefined): Promise<nu
   freeze(false);
   const reportId = await step(
     'report-progress',
-    'Waiting for the next Zcash block, then for the relay: a few minutes at most',
-    () => arrival(sealed.mask),
+    WAITING,
+    (say) => arrival(sealed.mask, say),
     () => ['The relay found a payment, and sent the report inside it to the contract.'],
   );
   freeze(true);
@@ -297,15 +297,19 @@ function paymentByHand(transfer: Record<'to' | 'amount' | 'memo', string>) {
   return el('li', {}, 'Send this from the private balance of a Zcash testnet wallet, with the whole message:', el('dl', { className: 'by-hand' }, ...lines));
 }
 
+const WAITING = 'Waiting for a Zcash block to take the payment, usually one or two minutes. Keep this page open.';
+
 /** Waits until the report is on BSC testnet. The browser looks there itself: the relay cannot pretend. */
-async function arrival(maskHandle: Hex): Promise<number> {
+async function arrival(maskHandle: Hex, say: (text: string) => void): Promise<number> {
+  const start = Date.now();
   const mine = attempt;
   let problem = new Error('The payment has not arrived. If you paid, reload this page in a few minutes: it keeps your mask.');
-  for (const end = Date.now() + 15 * 60_000; Date.now() < end; ) {
+  while (Date.now() < start + 15 * 60_000) {
     await collectPayments().catch((error: Error) => (problem = error));
     const reportId = await findReport(maskHandle).catch(() => undefined);
     if (mine !== attempt) throw new Error('Replaced by a newer report.');
     if (reportId !== undefined) return reportId;
+    say(`${WAITING} ${Math.round((Date.now() - start) / 1000)} seconds so far.`);
     await new Promise((resolve) => setTimeout(resolve, 10_000));
   }
   throw problem;
