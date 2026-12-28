@@ -73,7 +73,7 @@ describe('relay, limits of the demo account', () => {
     proof: '0x01',
   };
 
-  async function openTrap(network: { balance: bigint; deadlineIn: number }) {
+  async function openTrap(network: { balance: bigint; deadlineIn: number }, visitors = ['visitor']) {
     const asked: bigint[] = [];
     const answer = (method: string, params: [{ data: Hex }]) => {
       if (method === 'eth_getBalance') return `0x${network.balance.toString(16)}`;
@@ -103,7 +103,8 @@ describe('relay, limits of the demo account', () => {
     try {
       const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
       const relay = createRelay({ RELAY_PRIVATE_KEY: key, BSC_TESTNET_RPC_URL: url });
-      const response = await relay(post('/api/trap', trap), 'visitor');
+      let response!: Response;
+      for (const visitor of visitors) response = await relay(post('/api/trap', trap), visitor);
       return { status: response.status, error: ((await response.json()) as { error: string }).error, asked };
     } finally {
       server.closeAllConnections();
@@ -120,6 +121,16 @@ describe('relay, limits of the demo account', () => {
     const calm = await openTrap({ balance: 10n ** 18n, deadlineIn: -60 });
     assert.equal(calm.status, 400);
     assert.match(calm.error, /The contract refuses this/);
+  });
+
+  it('gives 6 traps an hour to a visitor, without blocking the others', async () => {
+    const network = { balance: 10n ** 18n, deadlineIn: -60 };
+    const greedy = Array.from({ length: 7 }, () => 'greedy');
+    assert.equal((await openTrap(network, greedy.slice(1))).status, 400);
+    const seventh = await openTrap(network, greedy);
+    assert.equal(seventh.status, 429);
+    assert.match(seventh.error, /You opened many traps/);
+    assert.equal((await openTrap(network, [...greedy, 'calm'])).status, 400);
   });
 
   it('keeps a reserve for the traps already open', async () => {

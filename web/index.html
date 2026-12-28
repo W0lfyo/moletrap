@@ -17,23 +17,33 @@
       <p class="brand"><img src="/mole.svg" alt="" width="36" height="36" /> Moletrap</p>
       <h1>Make the mole pay.</h1>
       <p class="lead">
-        You share a launch price with partners, and it leaks. Moletrap gives every partner a slightly different version and
-        locks a bond. Any witness can report a leaked version without a name or a wallet: the contract finds the leaker,
-        takes the bond, and gives the witness the 24 words of a Zcash wallet.
+        You share a launch price with partners, and it leaks. With Moletrap, each partner gets a slightly different version
+        and locks a bond. A witness reports the leak in secret: the contract finds the mole, burns its bond, and gives the
+        witness the 24 words of a Zcash wallet.
       </p>
       <p class="note">
-        Everything below runs on BSC testnet with test money. One full try takes about a minute and needs no wallet.
+        Test money on BSC testnet. One try takes a minute and needs no wallet.
       </p>
     </header>
 
     <main>
+      <section class="step" id="step-kept" aria-labelledby="title-kept" hidden>
+        <h2 id="title-kept">You already sent a report</h2>
+        <p>This browser kept the mask that opens its answer. Delete it on a computer that others use.</p>
+        <div class="actions">
+          <button type="button" id="read-kept">Read the answer</button>
+          <button type="button" id="forget-kept" class="second">Delete it</button>
+        </div>
+        <ol class="progress" id="kept-progress" aria-live="polite"></ol>
+      </section>
+
       <section class="step" id="step-trap" aria-labelledby="title-trap">
         <h2 id="title-trap"><span>1</span> The team sets a trap</h2>
         <p>The launch plan of a made-up token, to share with three partners:</p>
         <dl class="plan" id="plan"></dl>
         <p>
-          The contract adds a secret random number, from 0 to 127, to each line of each partner. The team does not know
-          who gets what.
+          The contract adds a secret random number to each line of each partner: at most $0.000127, 2 h 07 min and 127
+          tokens. The team does not know who gets what.
         </p>
         <button type="button" id="set-trap">Set the trap</button>
         <ol class="progress" id="trap-progress" aria-live="polite"></ol>
@@ -53,7 +63,7 @@
           <label>Price in dollars <input name="price" inputmode="decimal" autocomplete="off" /></label>
           <label>Opening, UTC <input name="opening" autocomplete="off" /></label>
           <label>Tokens for sale <input name="supply" autocomplete="off" /></label>
-          <p class="hint">Change a digit to see what a wrong report gets.</p>
+          <p class="hint">All three numbers must be exact. Change a digit to see what a wrong report gets.</p>
           <p class="error" id="form-error" role="alert"></p>
           <button type="submit" id="send-report">Report in secret</button>
         </form>
@@ -70,11 +80,11 @@
               <tr><th></th><th>Team</th><th>Its partner</th><th>Witness</th><th>Relay</th><th>Everyone</th></tr>
             </thead>
             <tbody>
-              <tr><th>The real plan</th><td>yes</td><td>within 127 units</td><td>no</td><td>no</td><td>no</td></tr>
+              <tr><th>The real plan</th><td>yes</td><td>a close one</td><td>no</td><td>no</td><td>no</td></tr>
               <tr><th>The version of a partner</th><td>no</td><td>yes</td><td>if it leaks</td><td>no</td><td>no</td></tr>
               <tr><th>The reported leak</th><td>no</td><td>no</td><td>yes</td><td>no</td><td>no</td></tr>
               <tr><th>The number of the leaker</th><td>yes</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr>
-              <tr><th>The 24 words</th><td>yes</td><td>no</td><td>if right and first</td><td>no</td><td>no</td></tr>
+              <tr><th>The 24 words</th><td>yes</td><td>no</td><td>if first</td><td>no</td><td>no</td></tr>
             </tbody>
           </table>
         </div>
@@ -95,7 +105,9 @@
       <section aria-labelledby="title-limits">
         <h2 id="title-limits">What Moletrap does not do</h2>
         <ul>
-          <li>It only sees leaks that contain the marked digits. "About four cents" goes through, and so does a partner who trades in silence.</li>
+          <li>It needs the three exact numbers. A leak of the price alone, or "about four cents", goes through. So does a partner who trades in silence.</li>
+          <li>A partner who confirms two of its numbers to someone, even to the team, leaves 128 versions to try: that person can get its bond burned. Nobody earns the bond, but the partner loses it.</li>
+          <li>A mole who feels caught can report itself first. It keeps the reward, loses at least twice as much, and the real witness gets nothing.</li>
           <li>Two partners who mix their versions produce a leak that matches nobody.</li>
           <li>The team knows the 24 words and could empty the wallet. The viewing key would show it, but the contract cannot prevent it.</li>
           <li>That key also shows where the money goes: the witness should send it to a new Zcash address.</li>

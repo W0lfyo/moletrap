@@ -1,7 +1,16 @@
 // Everything the browser does with Zama: encrypt, read as a partner, read what is public.
 import { bscTestnet as zamaBscTestnet, sepolia as zamaSepolia } from '@fhevm/sdk/chains';
 import { createFhevmClient, setFhevmRuntimeConfig } from '@fhevm/sdk/viem';
-import { createPublicClient, fallback, http, type Address, type Hex, type LocalAccount } from 'viem';
+import {
+  ContractFunctionRevertedError,
+  createPublicClient,
+  fallback,
+  http,
+  type Address,
+  type BaseError,
+  type Hex,
+  type LocalAccount,
+} from 'viem';
 import { bscTestnet, sepolia } from 'viem/chains';
 
 import { MOLETRAP, moletrapAbi } from '../../shared/moletrap.ts';
@@ -96,10 +105,20 @@ export async function readVersion(partner: LocalAccount, handle: Hex): Promise<b
   });
 }
 
+/** The report sent with this mask, or undefined if it never reached the chain. */
+export async function findReport(maskHandle: Hex): Promise<number | undefined> {
+  try {
+    return Number(await chain.readContract({ ...contract, functionName: 'reportOf', args: [maskHandle] }));
+  } catch (error) {
+    if ((error as BaseError).walk?.((cause) => cause instanceof ContractFunctionRevertedError)) return undefined;
+    throw error;
+  }
+}
+
 /** What anyone can read about a report: the number of the leaker, signed by Zama, and the masked answer. */
 export async function readReport(reportId: number) {
   const client = await zama();
-  const [, , , leaker, maskedAnswer] = await patiently(() =>
+  const [, , settled, leaker, maskedAnswer] = await patiently(() =>
     chain.readContract({ ...contract, functionName: 'getReport', args: [BigInt(reportId)] }),
   );
   const [verdict, answer] = await Promise.all([
@@ -107,6 +126,7 @@ export async function readReport(reportId: number) {
     patiently(() => client.decryptPublicValue({ encryptedValue: maskedAnswer })),
   ]);
   return {
+    settled,
     leaker: Number(verdict.clearValues[0].value),
     proof: verdict.checkSignaturesArgs.decryptionProof as Hex,
     maskedAnswer: BigInt(answer.value as bigint),

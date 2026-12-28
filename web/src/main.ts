@@ -1,5 +1,5 @@
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
-import { formatEther, toHex } from 'viem';
+import { formatEther, toHex, type Hex } from 'viem';
 
 import fullFlow from '../../evidence/full-flow.json' with { type: 'json' };
 import { formatOpening, formatPrice, formatSupply, parseLeak } from '../../shared/leak.ts';
@@ -14,7 +14,8 @@ import {
   type LaunchPlan,
 } from '../../shared/secret.ts';
 import { openTrap, relayInfo, sendReport, settleReport } from './relay.ts';
-import { chain, contract, encryptPair, readReport, readVersion, zama } from './zama.ts';
+import { forgetReports, keepReport, keptReports, type KeptReport } from './reports.ts';
+import { chain, contract, encryptPair, findReport, readReport, readVersion, zama } from './zama.ts';
 
 const PLAN: LaunchPlan = { price: 42_000, opening: Date.UTC(2027, 0, 20, 14) / 60_000, supply: 1_000_000 };
 
@@ -22,6 +23,8 @@ const PLAN: LaunchPlan = { price: 42_000, opening: Date.UTC(2027, 0, 20, 14) / 6
 type Trap = { id: number; keys: ReturnType<typeof privateKeyToAccount>[] };
 let trap: Trap | undefined;
 let mole: number | undefined;
+/** True once a right report has named the mole of this trap. */
+let found = false;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -189,8 +192,8 @@ $('report-form').addEventListener('submit', async (event) => {
     supply: String(fields.get('supply')),
   });
   if (Array.isArray(leak)) {
-    const names = { price: 'the price (0.042033)', opening: 'the opening (2027-01-20 14:33)', supply: 'the tokens (1,000,094)' };
-    $('form-error').textContent = `Please check ${leak.map((field) => names[field]).join(' and ')}.`;
+    const names = { price: 'the price (like 1.25)', opening: 'the opening (like 2026-05-31 09:30)', supply: 'the tokens (like 250,000)' };
+    $('form-error').textContent = `Please check ${leak.map((field) => names[field]).join(' and ')}. All three are needed.`;
     return;
   }
   $('form-error').textContent = '';
@@ -210,6 +213,8 @@ async function report(current: Trap, leak: LaunchPlan) {
   const mask = newMask();
   const { relay } = await relayInfo();
   const input = await step('report-progress', 'Encrypting your report', () => encryptPair(relay, packPlan(leak), mask));
+  // Only this mask opens the answer. Kept before sending, so closing the page never loses the reward.
+  keepReport({ trapId: current.id, mask: toHex(mask, { size: 32 }), maskHandle: input.second });
   const sent = await step(
     'report-progress',
     'The relay sends it and pays the gas',
@@ -225,13 +230,45 @@ async function report(current: Trap, leak: LaunchPlan) {
     () => settleReport({ reportId: sent.reportId, leaker: result.leaker, proof: result.proof }),
     ({ hash }) => ['The result is on chain: ', txLink(hash)],
   );
-  showResult(result, rewardToWords(result.maskedAnswer ^ mask), settled.seizedFrom);
+  showResult(result, rewardToWords(result.maskedAnswer ^ mask), settled.seizedFrom === null ? 'before' : 'now');
 }
+
+// Back after closing the page: the masks kept in this browser open the answers written on chain.
+async function reopen(kept: KeptReport): Promise<Parameters<typeof showResult> | undefined> {
+  const reportId = await findReport(kept.maskHandle);
+  if (reportId === undefined) return undefined;
+  const result = await readReport(reportId);
+  if (!result.settled) await settleReport({ reportId, leaker: result.leaker, proof: result.proof });
+  return [result, rewardToWords(result.maskedAnswer ^ BigInt(kept.mask)), 'before'];
+}
+
+if (keptReports().length > 0) $('step-kept').hidden = false;
+$('read-kept').addEventListener('click', async () => {
+  const button = $<HTMLButtonElement>('read-kept');
+  button.disabled = true;
+  $('kept-progress').replaceChildren();
+  try {
+    const answers = await step('kept-progress', 'Reading the answer on chain', async () => {
+      const all = (await Promise.all(keptReports().map(reopen))).filter((answer) => answer !== undefined);
+      if (all.length === 0) throw new Error('Your report never reached the chain. You can delete it and start again.');
+      return all;
+    });
+    showResult(...(answers.find(([, words]) => words !== undefined) ?? answers[answers.length - 1]));
+  } catch {
+    // The failed step is already on screen.
+  }
+  button.disabled = false;
+});
+$('forget-kept').addEventListener('click', () => {
+  forgetReports();
+  $('step-kept').hidden = true;
+  $('step-result').hidden = true;
+});
 
 function showResult(
   { leaker, maskedAnswer }: { leaker: number; maskedAnswer: bigint },
   words: string | undefined,
-  seizedFrom: number | null,
+  seized: 'now' | 'before',
 ) {
   const again = el('button', { type: 'button', className: 'second' }, 'Start again with a new trap');
   again.addEventListener('click', restart);
@@ -240,30 +277,37 @@ function showResult(
   if (leaker === 0) {
     lines.push(
       el('p', { className: 'big' }, 'This version belongs to nobody.'),
-      el('p', {}, 'No bond moves, no reward, and the stake of the report is burned. The mole is still hidden.'),
+      el('p', {}, 'No bond moves, no reward, and the stake of the report is burned.', found ? '' : ' The mole is still hidden.'),
     );
   } else {
+    found = true;
     holes()[leaker - 1]?.classList.add('out');
     lines.push(el('p', { className: 'big' }, `Partner ${leaker} is the mole.`));
     lines.push(
       el(
         'p',
         {},
-        seizedFrom === null
-          ? 'Its bond was already taken by an earlier report.'
-          : `Its bond of ${formatEther(DEMO.bond)} test BNB now belongs to the team. The versions of the others stay secret.`,
+        seized === 'before'
+          ? 'Its bond is burned. The versions of the others stay secret.'
+          : `Its bond of ${formatEther(DEMO.bond)} test BNB is burned. Nobody earns it, so nobody gains by accusing an innocent partner. The versions of the others stay secret.`,
       ),
     );
     if (words === undefined) {
       lines.push(el('p', {}, 'You were right, but the reward only goes to the first witness. No words this time.'));
     } else {
+      const copy = el('button', { type: 'button', className: 'second' }, 'Copy the 24 words');
+      copy.addEventListener('click', async () => {
+        const copied = await navigator.clipboard.writeText(words).then(() => true, () => false);
+        copy.textContent = copied ? 'Copied' : 'Copy failed: select the words';
+      });
       lines.push(
         el('p', {}, el('b', {}, 'Your reward: the 24 words of a Zcash wallet.'), ' (Empty in this demo.)'),
         el('ol', { className: 'words' }, ...words.split(' ').map((word) => el('li', {}, word))),
+        copy,
         el('p', {}, 'Only this browser can read them. This is all the public sees:'),
         el('p', { className: 'number' }, toHex(maskedAnswer, { size: 32 })),
-        el('p', { className: 'hint' }, 'Send the same report again: the contract gives the reward only once.'),
       );
+      if (trap) lines.push(el('p', { className: 'hint' }, 'Send the same report again: the contract gives the reward only once.'));
     }
   }
   if (mole !== undefined && leaker !== 0 && leaker !== mole) lines.push(el('p', { className: 'error' }, 'Unexpected result.'));
@@ -274,7 +318,9 @@ function showResult(
 function restart() {
   trap = undefined;
   mole = undefined;
-  for (const id of ['step-mole', 'step-report', 'step-result']) $(id).hidden = true;
+  found = false;
+  forgetReports();
+  for (const id of ['step-kept', 'step-mole', 'step-report', 'step-result']) $(id).hidden = true;
   $('trap-progress').replaceChildren();
   $<HTMLButtonElement>('set-trap').disabled = false;
   show('step-trap');
@@ -289,8 +335,7 @@ const recorded: [keyof typeof fullFlow, string][] = [
   ['wrongReport', 'A witness reports a wrong version'],
   ['rightReport', 'Another reports the version of partner 2'],
   ['settleWrongReport', 'Wrong report: nobody'],
-  ['settleRightReport', 'Right report: the bond of partner 2 is seized'],
-  ['teamWithdrawsTheBond', 'The team withdraws the bond'],
+  ['settleRightReport', 'Right report: the bond of partner 2 is burned'],
   ['refundPartner1', 'After the deadline, partner 1 is refunded'],
   ['refundPartner3', 'Partner 3 is refunded'],
 ];

@@ -22,7 +22,10 @@ const MAX_GAS_PRICE = 1_000_000_000n;
 /** Below this, no new trap: what is left lets the open ones finish. */
 const RESERVE = 1_000_000_000_000_000n;
 const MAX_BODY = 20_000;
+const MINUTE = 60_000;
 const REQUESTS_PER_MINUTE = 12;
+/** So that one visitor cannot use up the traps of everybody. Counted by each copy of the relay, in memory. */
+const TRAPS_PER_VISITOR = 6;
 /** For all visitors together, counted on chain. It keeps one visitor from emptying the demo account. */
 const TRAPS_PER_HOUR = 30n;
 
@@ -48,6 +51,7 @@ export function createRelay(env: RelayEnv) {
   const reserve = BigInt(env.RELAY_RESERVE_WEI || RESERVE);
   const contract = { address: MOLETRAP, abi: moletrapAbi } as const;
   const visits = new Map<string, number[]>();
+  const opened = new Map<string, number[]>();
 
   function wallet() {
     if (account === undefined) throw new Refused(503, 'This relay has no account.');
@@ -85,7 +89,7 @@ export function createRelay(env: RelayEnv) {
   }
 
   /** Opens a demo trap: the relay plays the team and pays the bonds of the three partners. */
-  async function openTrap(body: Record<string, unknown>) {
+  async function openTrap(body: Record<string, unknown>, visitor: string) {
     const partners = body.partners as Address[];
     if (!Array.isArray(partners) || partners.length !== DEMO.partners || !partners.every((p) => isAddress(p))) {
       throw new Refused(400, `The demo needs ${DEMO.partners} partner addresses.`);
@@ -95,6 +99,7 @@ export function createRelay(env: RelayEnv) {
       throw new Refused(503, 'The demo account is out of test BNB. The recorded run below still shows everything.');
     }
     await checkDemoRate();
+    count(opened, visitor, TRAPS_PER_VISITOR, 60 * MINUTE, 'You opened many traps this hour. Try later: the recorded run below shows everything.');
     const deadline = BigInt(Math.floor(Date.now() / 1000) + DEMO.secondsOpen);
     const created = await send({
       functionName: 'createTrap',
@@ -148,18 +153,18 @@ export function createRelay(env: RelayEnv) {
     return { hash, seizedFrom: seized.length > 0 ? Number(seized[0].args.partner) : null };
   }
 
-  const actions: Record<string, (body: Record<string, unknown>) => Promise<object>> = {
+  const actions: Record<string, (body: Record<string, unknown>, visitor: string) => Promise<object>> = {
     '/api/trap': openTrap,
     '/api/report': reportLeak,
     '/api/settle': settle,
   };
 
-  function checkRate(visitor: string) {
+  function count(times: Map<string, number[]>, visitor: string, most: number, period: number, refusal: string) {
     const now = Date.now();
-    const recent = (visits.get(visitor) ?? []).filter((time) => now - time < 60_000);
-    if (recent.length >= REQUESTS_PER_MINUTE) throw new Refused(429, 'Too many tries. Wait a minute.');
-    if (visits.size > 5_000) visits.clear();
-    visits.set(visitor, [...recent, now]);
+    const recent = (times.get(visitor) ?? []).filter((time) => now - time < period);
+    if (recent.length >= most) throw new Refused(429, refusal);
+    if (times.size > 5_000) times.clear();
+    times.set(visitor, [...recent, now]);
   }
 
   return async function handle(request: Request, visitor: string): Promise<Response> {
@@ -171,10 +176,10 @@ export function createRelay(env: RelayEnv) {
       const action = actions[pathname];
       if (action === undefined) throw new Refused(404, 'Unknown address.');
       if (request.method !== 'POST') throw new Refused(405, 'Use POST.');
-      checkRate(visitor);
+      count(visits, visitor, REQUESTS_PER_MINUTE, MINUTE, 'Too many tries. Wait a minute.');
       const text = await request.text();
       if (text.length > MAX_BODY) throw new Refused(413, 'Too much data.');
-      return json(200, await action(parse(text)));
+      return json(200, await action(parse(text), visitor));
     } catch (error) {
       if (error instanceof Refused) return json(error.status, { error: error.message });
       // Never log the request: it links a visitor to a report.
