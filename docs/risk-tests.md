@@ -1,0 +1,64 @@
+# Risk tests
+
+Run on 28 December 2026, before building the product. They answer two questions:
+
+1. Can a contract on BSC testnet hold an encrypted 256-bit secret and give it only to the witness who knows the right mark?
+2. Can 24 words alone bring a Zcash wallet back, with funds that can be spent?
+
+Both answers are yes. The contracts here are feasibility checks, not the product: they have no bond, no stake and no single-use reward.
+
+## 1. Encrypted mark check on BSC testnet
+
+`@fhevm/solidity` 0.14.9 and `@fhevm/sdk` 0.14.9, with the Zama testnet relayer. Version 0.13.4 has no configuration for chain 97. Every value is random test data.
+
+| | Option A: `DirectWitnessDrop` | Option B: `RelayedWitnessDrop` |
+|---|---|---|
+| Who pays the gas | The witness | A relay |
+| Who can read the answer | The witness, through `FHE.allow` | Whoever knows the mask sent with the mark |
+| Right mark | Full 256-bit value | Full 256-bit value |
+| Wrong mark | Zero | Zero |
+| Gas of a claim | 381,622 | 456,288 for the first one, 439,164 for the next |
+| Time to read the answer | 11 to 12 s | 11 s |
+| Contract | [`0xD612…fcb2`](https://testnet.bscscan.com/address/0xD6127FA21e959e39d4C74A9D56EE03a07bECfcb2) | [`0xDa09…7D80`](https://testnet.bscscan.com/address/0xDa094543eb502e91dB447f51eD32B5af52067D80) |
+
+Transaction hashes, gas and timings are in [`evidence/`](../evidence). Option A ran twice on the testnet with the same result, option B once.
+
+What we learned:
+
+- **A guess must never be accepted without its mask.** We tried a contract that offered both options. The relay replayed the encrypted guess of the witness in the direct function and got the reward.
+- One input proof covers the guess and the mask, so a relay cannot swap the mask. The proof also names the contract and the sender, so a copied claim is rejected.
+- The Hardhat plugin of Zama only covers the local mock. On BSC testnet the scripts call `@fhevm/sdk` directly, and it checks the public key of Zama on Ethereum Sepolia.
+- One claim paid 1 gwei instead of the usual 0.1. A relay needs a price cap.
+
+Not tested yet: marks drawn by the contract, the public reveal of the leaking partner, and the SDK in a browser.
+
+## 2. A Zcash wallet restored from 24 words
+
+Noir Wallet in testnet mode, with a throwaway wallet.
+
+1. The wallet was created, received 0.02 test ZEC and sent 0.005 ([`c9259e4c…107e79`](#transactions)).
+2. It was deleted from the browser, then imported again from its 24 words. The balance came back: 0.01497 ZEC shown, 0.014976 expected.
+3. The restored wallet sent 0.001 ZEC ([`98797973…5c5a84`](#transactions)).
+
+The viewing key exported before the deletion also opens the payment made after the import, so both payments come from the same wallet.
+
+**The viewing key shows where the money goes.** With that key alone we decrypted the recipient and the exact amount of both payments. A team that keeps the viewing key sees the address the witness pays to, so the witness needs a fresh address.
+
+### Transactions
+
+| Step | Amount | Block (Zcash testnet) | Transaction |
+|---|---|---|---|
+| Before the deletion | 0.005 ZEC | 4,791,777 | `c9259e4cbc5bc3ca146a121496bbe348557a206537973f9fb6de6f20ce107e79` |
+| After the import | 0.001 ZEC | 4,791,807 | `98797973f74326b11001ff9c473cfd97c0a28d80df449fa2217aa86ce25c5a84` |
+
+## Run it again
+
+```sh
+npm ci --ignore-scripts
+npm test                # local, on the Zama mock, no key needed
+npm run accounts        # creates three test accounts in .env
+npx hardhat run scripts/bsc-testnet/direct.ts --network bscTestnet
+npx hardhat run scripts/bsc-testnet/relayed.ts --network bscTestnet
+```
+
+The two testnet scripts need about 0.001 tBNB on each of the three accounts.
