@@ -9,5 +9,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["hardhat.config.ts", "test", "scripts"]
+  "include": ["artifacts/contracts/**/*.d.ts", "hardhat.config.ts", "shared", "test", "scripts"]
 }

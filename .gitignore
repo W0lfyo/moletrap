@@ -39,3 +39,6 @@ Thumbs.db
 desktop.ini
 .vscode/
 *.log
+
+# Throwaway browser check
+web/check/
