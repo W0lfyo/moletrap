@@ -173,17 +173,6 @@ describe('Moletrap', async () => {
       for (const partner of [1, 2, 3]) assert.equal(await statusOf(open, partner), POSTED);
     });
 
-    it('gives the team nothing for accusing an honest partner', async () => {
-      const open = await openTrap();
-      // Bob confirmed his price and his opening to the team, which tried the 128 supplies left. This is the right one.
-      const lastTry = await readVersion(open, 2);
-      const before = await burned();
-      await settle(open, await report(open, lastTry));
-      assert.equal(await statusOf(open, 2), SEIZED);
-      assert.equal(await open.contract.read.credits([team.account.address]), 0n);
-      assert.equal((await burned()) - before, BOND);
-    });
-
     it('refuses a report without the exact stake', async () => {
       const open = await openTrap();
       const input = await encryptFor(open.contract.address, relay, 1n, newMask());
@@ -194,7 +183,20 @@ describe('Moletrap', async () => {
     });
   });
 
-  describe('rule 3: one reward, and the bonds come back', () => {
+  describe('rule 3: the team earns nothing from an accusation', () => {
+    it('gives the team nothing for accusing an honest partner', async () => {
+      const open = await openTrap();
+      // Bob confirmed his price and his opening to the team, which tried the 128 supplies left. This is the right one.
+      const lastTry = await readVersion(open, 2);
+      const before = await burned();
+      await settle(open, await report(open, lastTry));
+      assert.equal(await statusOf(open, 2), SEIZED);
+      assert.equal(await open.contract.read.credits([team.account.address]), 0n);
+      assert.equal((await burned()) - before, BOND);
+    });
+  });
+
+  describe('rule 4: one reward, and the bonds come back', () => {
     it('gives the words to the first right report only, even before any result is public', async () => {
       const open = await openTrap();
       const first = await report(open, await readVersion(open, 1));
@@ -261,7 +263,7 @@ describe('Moletrap', async () => {
     });
   });
 
-  describe('rule 4: only the number of the leaker becomes public', () => {
+  describe('rule 5: only the number of the leaker becomes public', () => {
     it('keeps every version private after a right report', async () => {
       const open = await openTrap();
       await settle(open, await report(open, await readVersion(open, 2)));
@@ -288,7 +290,7 @@ describe('Moletrap', async () => {
     });
   });
 
-  describe('rule 5: a relay pays the gas and can steal nothing', () => {
+  describe('rule 6: a relay pays the gas and can steal nothing', () => {
     it('never publishes the words', async () => {
       const open = await openTrap();
       const { published } = await report(open, await readVersion(open, 1));

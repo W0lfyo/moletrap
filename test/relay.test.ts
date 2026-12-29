@@ -2,13 +2,16 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { describe, it } from 'node:test';
+import { describe, it, type TestContext } from 'node:test';
 
 import { artifacts } from 'hardhat';
 import {
   decodeFunctionData,
   encodeEventTopics,
   encodeFunctionResult,
+  keccak256,
+  numberToHex,
+  parseTransaction,
   toEventSelector,
   toFunctionSelector,
   type AbiEvent,
@@ -215,8 +218,16 @@ describe('relay, limits of the demo account', () => {
     assert.deepEqual(answer.asked, [3n, count, 4n, count]);
   });
 
-  it('keeps a payment for later when too many reports were sent this hour', async () => {
+  it('still sends a paid report when free ones have used up the hour', async () => {
     const network = { balance: 10n ** 18n, deadlineIn: 60, reports: 60 };
+    assert.equal((await sendReport(network)).status, 503);
+    // The made-up contract refuses it: the relay did try, so the second visit asks nothing.
+    const answer = await ask('/api/zcash', {}, network, ['a', 'b'], undefined, [payment(3)]);
+    assert.deepEqual(answer.asked, [3n, 'reports of the last hour']);
+  });
+
+  it('keeps a payment for later when even the places of the paid reports are taken', async () => {
+    const network = { balance: 10n ** 18n, deadlineIn: 60, reports: 120 };
     const answer = await ask('/api/zcash', {}, network, ['a', 'b'], undefined, [payment(3)]);
     const count = 'reports of the last hour';
     assert.deepEqual(answer.asked, [3n, count, 3n, count]);
@@ -226,6 +237,89 @@ describe('relay, limits of the demo account', () => {
     const poor = await openTrap({ balance: 10n ** 15n - 1n, deadlineIn: -60 });
     assert.equal(poor.status, 503);
     assert.match(poor.error, /out of test BNB/);
+  });
+});
+
+/**
+ * The public site runs a copy of the relay for each address, all with the same account. A made-up chain with a waiting
+ * list: as a real one, it takes a transaction number once. Nothing leaves this computer.
+ */
+describe('relay, several copies at once', () => {
+  const key = generatePrivateKey();
+  const relayAddress = privateKeyToAccount(key).address;
+  const report = { trapId: 1, leak: HANDLE, mask: HANDLE, proof: '0x01' };
+
+  /** `lost`: how many transactions the chain accepts, then drops for another one with the same number. */
+  async function reportFrom(copies: number, test: TestContext, { refusal = 'nonce too low', lost = 0, broken = '' } = {}) {
+    let next = 100;
+    let sent = 0;
+    const mined = new Map<Hex, { hash: Hex; reportId: bigint }>();
+    const receipt = ({ hash, reportId }: { hash: Hex; reportId: bigint }) => ({
+      status: '0x1', transactionHash: hash, transactionIndex: '0x0', blockHash: HANDLE, blockNumber: '0x1', from: relayAddress, to: MOLETRAP,
+      cumulativeGasUsed: '0x1', gasUsed: '0x1', effectiveGasPrice: '0x1', contractAddress: null, logsBloom: `0x${'00'.repeat(256)}`, type: '0x0',
+      logs: [{
+        address: MOLETRAP, blockHash: HANDLE, blockNumber: '0x1', transactionHash: hash, transactionIndex: '0x0', logIndex: '0x0', removed: false, data: '0x',
+        topics: encodeEventTopics({ abi: moletrapAbi, eventName: 'LeakReported', args: { trapId: 1n, reportId, relay: relayAddress } }),
+      }],
+    });
+    const answers: Record<string, (params: Hex[]) => unknown> = {
+      eth_chainId: () => '0x61',
+      eth_blockNumber: () => '0xf4240',
+      eth_gasPrice: () => '0x5f5e100',
+      eth_estimateGas: () => '0xb4fd6',
+      eth_getLogs: () => [],
+      eth_getTransactionCount: () => numberToHex(next),
+      eth_getBlockByNumber: () => ({ number: '0xf4240', hash: HANDLE, timestamp: '0x1', gasLimit: '0x1', gasUsed: '0x0', transactions: [] }),
+      eth_call: () => encodeFunctionResult({ abi: moletrapAbi, functionName: 'getTrap', result: [relayAddress, 9_999_999_999n, 1n, 1n, 0n, 3n, ''] }),
+      eth_getTransactionReceipt: ([hash]) => receipt(mined.get(hash)!),
+      eth_sendRawTransaction: ([raw]) => {
+        sent++;
+        if (broken !== '') throw new Error(broken);
+        const nonce = parseTransaction(raw).nonce ?? 0;
+        if (nonce !== next) throw new Error(refusal);
+        const hash = keccak256(raw);
+        // The receipt of the transaction that took its place, as viem gives it.
+        mined.set(hash, lost-- > 0 ? { hash: keccak256(hash), reportId: 999n } : { hash, reportId: BigInt(nonce) });
+        next++;
+        return hash;
+      },
+    };
+    test.mock.method(globalThis, 'fetch', async (_: unknown, { body }: { body: string }) => {
+      // Long enough for every copy to ask for its number before the first one sends.
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      const { id, method, params } = JSON.parse(body);
+      try {
+        if (answers[method] === undefined) return Response.json({ jsonrpc: '2.0', id, error: { code: -32601, message: 'the method does not exist' } });
+        return Response.json({ jsonrpc: '2.0', id, result: answers[method](params) });
+      } catch (error) {
+        return Response.json({ jsonrpc: '2.0', id, error: { code: -32000, message: (error as Error).message } });
+      }
+    });
+    const responses = await Promise.all(
+      Array.from({ length: copies }, (_, i) => createRelay({ RELAY_PRIVATE_KEY: key })(post('/api/report', report), `visitor ${i}`)),
+    );
+    return Promise.all(responses.map(async (response) => ({ sent, status: response.status, ...((await response.json()) as { reportId?: number }) })));
+  }
+
+  it('takes another number when a second copy was faster', async (test) => {
+    for (const refusal of ['nonce too low', 'replacement transaction underpriced']) {
+      const answers = await reportFrom(3, test, { refusal });
+      assert.deepEqual(answers.map(({ status }) => status), [200, 200, 200], refusal);
+      assert.deepEqual(answers.map(({ reportId }) => reportId).sort(), [100, 101, 102], refusal);
+      test.mock.restoreAll();
+    }
+  });
+
+  it('never gives a visitor the report of another one, when its transaction was replaced', async (test) => {
+    const [answer] = await reportFrom(1, test, { lost: 1 });
+    assert.deepEqual([answer.status, answer.reportId], [200, 101]);
+  });
+
+  it('does not insist when the refusal has another reason', async (test) => {
+    const [answer] = await reportFrom(1, test, { broken: 'insufficient funds' });
+    assert.equal(answer.status, 502);
+    // Once for each of its two servers.
+    assert.equal(answer.sent, 2);
   });
 });
 

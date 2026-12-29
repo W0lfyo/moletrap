@@ -4,4 +4,7 @@ export const SECURITY_HEADERS = {
   'cross-origin-embedder-policy': 'require-corp',
   'referrer-policy': 'no-referrer',
   'x-content-type-options': 'nosniff',
+  // These pages show 24 secret words: no other site can put them in a frame.
+  'content-security-policy': "frame-ancestors 'none'",
+  'x-frame-options': 'DENY',
 };

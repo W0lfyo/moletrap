@@ -11,9 +11,11 @@ import {
   size,
   type Address,
   type Hex,
+  type TransactionReceipt,
 } from 'viem';
-import { nonceManager, privateKeyToAccount } from 'viem/accounts';
+import { privateKeyToAccount } from 'viem/accounts';
 import { bscTestnet } from 'viem/chains';
+import { createNonceManager, jsonRpc } from 'viem/nonce';
 
 import { memoToReport, type Report } from '../shared/memo.ts';
 import { NotInBlock } from '../scripts/zcash/lightwalletd.ts';
@@ -39,8 +41,14 @@ const TRAPS_PER_HOUR = 30n;
 /** The relay pays the gas and the stake of every report, even a wrong one: same two limits. */
 const REPORTS_PER_VISITOR = 15;
 const REPORTS_PER_HOUR = 60;
+/** Free reports stop at 60: a mole could fill the hour with them. The places above are for reports paid in ZEC. */
+const REPORTS_PER_HOUR_WITH_PAID = 120;
 /** BSC testnet makes a block every 0.45 second. Its public servers search 10,000 blocks at most. */
 const BLOCKS_PER_HOUR = 8_000n;
+
+/** The public site runs several copies of the relay, with one account: two can choose the same transaction number. */
+const NUMBER_TAKEN = /nonce too low|replacement transaction underpriced/i;
+const TRIES = 6;
 
 export type RelayEnv = {
   RELAY_PRIVATE_KEY?: string;
@@ -70,7 +78,7 @@ export function createRelay(
   ]);
   const publicClient = createPublicClient({ chain, transport, pollingInterval: 700 });
   const key = env.RELAY_PRIVATE_KEY;
-  const account = key ? privateKeyToAccount(key as Hex, { nonceManager }) : undefined;
+  const account = key ? privateKeyToAccount(key as Hex, { nonceManager: createNonceManager({ source: jsonRpc() }) }) : undefined;
   const reserve = BigInt(env.RELAY_RESERVE_WEI || RESERVE);
   const contract = { address: MOLETRAP, abi: moletrapAbi } as const;
   const visits = new Map<string, number[]>();
@@ -89,12 +97,12 @@ export function createRelay(
     return price;
   }
 
-  /** Checks the call for free, then sends it. A call that would fail never costs anything. */
+  /** Checks the call for free, sends it, then waits for its block. A call that would fail never costs anything. */
   async function send(call: {
     functionName: 'createTrap' | 'postBond' | 'reportLeak' | 'settle';
     args: readonly unknown[];
     value?: bigint;
-  }): Promise<Hex> {
+  }, tries = TRIES): Promise<TransactionReceipt> {
     const { account, client } = wallet();
     const request = { ...contract, ...call, account } as Parameters<typeof publicClient.estimateContractGas>[0];
     const [price, gas] = await Promise.all([
@@ -105,11 +113,19 @@ export function createRelay(
         throw new Refused(400, `The contract refuses this: ${reason?.[1] ?? reason?.[2] ?? 'invalid values'}.`);
       }),
     ]);
-    return client.writeContract({ ...request, gas: (gas * 12n) / 10n, gasPrice: price } as never);
-  }
-
-  async function confirm(hash: Hex) {
-    const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 40_000 });
+    const hash = await client
+      .writeContract({ ...request, gas: (gas * 12n) / 10n, gasPrice: price } as never)
+      .catch((error: Error) => {
+        if (NUMBER_TAKEN.test(error.message)) return undefined;
+        throw error;
+      });
+    const receipt = hash && (await publicClient.waitForTransactionReceipt({ hash, timeout: 40_000 }));
+    // Taken before this transaction, or after: the receipt is then the one of another visitor. Start again, checks included.
+    if (!receipt || receipt.transactionHash !== hash) {
+      if (tries === 1) throw new Refused(503, 'Many visitors at the same time. Try again in a few seconds.');
+      await new Promise((resolve) => setTimeout(resolve, Math.random() * 500));
+      return send(call, tries - 1);
+    }
     if (receipt.status !== 'success') throw new Refused(502, `The transaction failed: ${hash}`);
     return receipt;
   }
@@ -131,13 +147,12 @@ export function createRelay(
       functionName: 'createTrap',
       args: [partners, DEMO.bond, DEMO.rewardValue, deadline, DEMO.rewardWallet, secret, reward, proof],
     });
-    const [event] = parseEventLogs({ abi: moletrapAbi, eventName: 'TrapCreated', logs: (await confirm(created)).logs });
+    const [event] = parseEventLogs({ abi: moletrapAbi, eventName: 'TrapCreated', logs: created.logs });
     const { trapId } = event.args;
     const bonds = await Promise.all(
       partners.map((_, i) => send({ functionName: 'postBond', args: [trapId, BigInt(i + 1)], value: DEMO.bond })),
     );
-    await Promise.all(bonds.map(confirm));
-    return { trapId: Number(trapId), created, bonds };
+    return { trapId: Number(trapId), created: created.transactionHash, bonds: bonds.map((bond) => bond.transactionHash) };
   }
 
   /** A demo trap stays open for an hour: if the 30th last one is still open, 30 were made in an hour. */
@@ -155,7 +170,7 @@ export function createRelay(
   }
 
   /** Counts the reports of this relay on chain, for all traps: a trap opened by a team can stay open for weeks. */
-  async function checkReportRate() {
+  async function checkReportRate(most: number) {
     const latest = await publicClient.getBlockNumber({ cacheTime: 0 });
     const recent = await publicClient.getContractEvents({
       ...contract,
@@ -164,28 +179,28 @@ export function createRelay(
       fromBlock: latest > BLOCKS_PER_HOUR ? latest - BLOCKS_PER_HOUR : 0n,
       toBlock: latest,
     });
-    if (recent.length >= REPORTS_PER_HOUR) {
+    if (recent.length >= most) {
       throw new Refused(503, 'Too many reports this hour. Try later: the recorded run below shows everything.');
     }
   }
 
   async function reportLeak(body: Record<string, unknown>, visitor: string) {
     const report = { trapId: Number(index(body.trapId)), leak: handle(body.leak), mask: handle(body.mask), proof: bytes(body.proof) };
-    return deliver(report, () =>
+    return deliver(report, REPORTS_PER_HOUR, () =>
       count(reported, visitor, REPORTS_PER_VISITOR, 60 * MINUTE, 'You sent many reports this hour. Try later: the recorded run below shows everything.'),
     );
   }
 
-  async function deliver({ trapId, leak, mask, proof }: Report, checkVisitor = () => {}) {
+  async function deliver({ trapId, leak, mask, proof }: Report, most: number, checkVisitor = () => {}) {
     const args = [BigInt(trapId), leak, mask, proof] as const;
     const [, , , stake] = await readTrap(trapId);
     // The relay pays the stake too: it stays out of traps where a wrong report would cost real sums.
     if (stake > DEMO.bond) throw new Refused(400, 'The stake of this trap is too high for this relay.');
-    await checkReportRate();
+    await checkReportRate(most);
     checkVisitor();
-    const hash = await send({ functionName: 'reportLeak', args, value: stake });
-    const [event] = parseEventLogs({ abi: moletrapAbi, eventName: 'LeakReported', logs: (await confirm(hash)).logs });
-    return { reportId: Number(event.args.reportId), hash };
+    const { logs, transactionHash } = await send({ functionName: 'reportLeak', args, value: stake });
+    const [event] = parseEventLogs({ abi: moletrapAbi, eventName: 'LeakReported', logs });
+    return { reportId: Number(event.args.reportId), hash: transactionHash };
   }
 
   /** Payments with nothing more to do: sent, or refused for good. The contract takes a mask once, so none is sent twice. */
@@ -204,7 +219,7 @@ export function createRelay(
         continue;
       }
       try {
-        await deliver(report);
+        await deliver(report, REPORTS_PER_HOUR_WITH_PAID);
         sent++;
         closed.add(id);
       } catch (error) {
@@ -216,12 +231,12 @@ export function createRelay(
   }
 
   async function settle(body: Record<string, unknown>) {
-    const hash = await send({
+    const { logs, transactionHash } = await send({
       functionName: 'settle',
       args: [index(body.reportId), Number(index(body.leaker)), bytes(body.proof)],
     });
-    const seized = parseEventLogs({ abi: moletrapAbi, eventName: 'BondSeized', logs: (await confirm(hash)).logs });
-    return { hash, seizedFrom: seized.length > 0 ? Number(seized[0].args.partner) : null };
+    const seized = parseEventLogs({ abi: moletrapAbi, eventName: 'BondSeized', logs });
+    return { hash: transactionHash, seizedFrom: seized.length > 0 ? Number(seized[0].args.partner) : null };
   }
 
   /** One reader for each trap: it remembers the blocks it has read. */

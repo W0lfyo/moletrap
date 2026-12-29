@@ -23,7 +23,7 @@ export const openTrap = (body: { partners: Address[]; secret: Hex; reward: Hex; 
 export const sendReport = (body: { trapId: number; leak: Hex; mask: Hex; proof: Hex }) =>
   call<{ reportId: number; hash: Hex }>('/api/report', body);
 
-/** Asks the relay to look for new Zcash payments. It does not say which one is ours. */
+/** Asks the relay to look for new Zcash payments. It does not say which one is ours, but `settleReport` then does. */
 export const collectPayments = () => call<{ sent: number }>('/api/zcash', {});
 
 /** The money in the reward wallet of a trap. `null` when the trap names no payment. */

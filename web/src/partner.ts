@@ -16,6 +16,7 @@ findTrap(async (found) => {
   $('act-progress').replaceChildren();
   $('version').replaceChildren();
   $('step-wallet').hidden = false;
+  $('ahead-wallet').hidden = true;
   if (wallet === undefined) askWallet((connected) => ((wallet = connected), void draw()));
   else await draw();
 });
@@ -23,6 +24,7 @@ findTrap(async (found) => {
 /** Shows what this account can do in this trap now. */
 async function draw() {
   $('step-act').hidden = true;
+  $('ahead').hidden = true;
   trap = await getTrap(trap!.id);
   const [partners, owed] = await Promise.all([
     getPartners(trap),

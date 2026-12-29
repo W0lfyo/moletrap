@@ -4,7 +4,7 @@ Everything here is on the Zcash testnet, with test ZEC. ZEC has two jobs: it car
 
 ## 1. The report travels in a ZEC payment
 
-A witness has no BNB, and a free relay must limit its visitors. So a witness can pay in ZEC, and the payment itself is the envelope:
+A witness has no BNB, and a free relay must limit its visitors: ours stops at 60 free reports an hour, which a mole could fill. So a witness can pay in ZEC, with 60 more places, and the payment itself is the envelope:
 
 1. The browser encrypts the leak and the mask with Zama, for the contract and this relay only.
 2. The result fits in the private message of a shielded payment: 363 characters, of 512 allowed. Format: `moletrap1.<trap>.<proof>`, in [`shared/memo.ts`](../shared/memo.ts).
@@ -19,7 +19,7 @@ A witness has no BNB, and a free relay must limit its visitors. So a witness can
 
 The relay checks the amount against the commitment written on chain, so a payment that announces more than it holds is ignored. It needs no database: the contract takes a mask once, so a report cannot be sent twice.
 
-Three real runs on 28 December 2026, 0.001 test ZEC each. The latest one is part of the [full loop](#3-the-full-loop-in-one-trap):
+Three real runs on 28 December 2026, 0.001 test ZEC each. A fourth, the next day, is part of the [full loop](#3-the-full-loop-in-one-trap):
 
 - **From the public site, with its button and Noir Wallet**: [`3f86a772…d9618c`](https://testnet.zecblock.com/tx/3f86a772ad3176af072a39a53cfb6de51a3038489ba579a4b731f96262d9618c), block 4,796,457. The relay found the payment alone, and its report was on BSC testnet 32 seconds after the time of the Zcash block. The contract named partner 1 and burned its bond: [`evidence/zec-site.json`](../evidence/zec-site.json).
 - The same with the site on our computer: [`17a072df…7e7e0e`](https://testnet.zecblock.com/tx/17a072df3b50928a55977e683abbfde304492ebba48d0190a294d1d4b47e7e0e).
@@ -30,7 +30,7 @@ Three real runs on 28 December 2026, 0.001 test ZEC each. The latest one is part
 What it does not do:
 
 - The relay could keep the ZEC and send nothing. The witness would see that its report is not on chain, but would not be paid back.
-- Zama sees an internet address when the browser encrypts. In our demo, the page also asks the relay to look for new payments, without saying which one is its own. With few visitors, the relay can guess. A relay that looks by itself all the time would not need this call.
+- It does not hide the internet address of the witness. Zama sees it when the browser encrypts. The page asks our relay to look for payments, then to write the result of its own report on chain, and it reads the public BSC server: both can tell which report comes from which address, not what it says. A relay that did all this by itself would not need these calls.
 - The payment must come from a private balance. The relay does not read payments made from a public address, and those would show who pays.
 - The price is fixed, 0.001 test ZEC. It is not computed from the cost in BNB.
 - A payment that arrives after the trap closes is lost: the relay keeps the ZEC, and the contract refuses the report. So the site stops offering this way 15 minutes before the end.
@@ -121,7 +121,7 @@ For a reward, it reads the viewing key in the trap on BSC testnet, downloads the
 
 ## 5. Run it yourself
 
-You need Node 22.23 or later, [Noir Wallet](https://zknoir.com) in testnet mode, [test ZEC](https://faucet.testnet.valargroup.dev) and [test BNB](https://faucet.zalalena.com/bsc).
+You need Node 22.23.4 or later, [Noir Wallet](https://zknoir.com) in testnet mode, [test ZEC](https://faucet.testnet.valargroup.dev) and [test BNB](https://faucet.zalalena.com/bsc).
 
 1. In Noir Wallet, create a **throwaway** wallet and send it some test ZEC. Copy its 24 words and its viewing key.
 2. `npm run accounts`, then send about 0.001 test BNB to the RELAY address it prints.

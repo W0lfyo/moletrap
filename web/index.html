@@ -31,7 +31,7 @@
               <button type="button" id="set-trap">Set the trap</button>
               <a class="button second" href="/report">I saw a leak</a>
             </div>
-            <p class="hint">Encrypted with Zama on BNB Chain, paid in Zcash. One try takes a minute, with test money and no wallet. Not audited.</p>
+            <p class="hint">Encrypted with Zama on BNB Chain, paid in Zcash. One try takes a minute, with test money and no wallet. Not audited. <a href="#loop">See a full run in ZEC</a></p>
     <!-- part: kept -->
           </div>
 
@@ -64,6 +64,12 @@
         </p>
 
         <div class="grid">
+          <section class="box full" id="loop" aria-labelledby="title-loop">
+            <h2 id="title-loop">One trap, in test ZEC from end to end.</h2>
+            <ol class="loop" id="loop-steps"></ol>
+            <p class="hint" id="loop-about"></p>
+          </section>
+
           <section class="box wide" aria-labelledby="title-who">
             <h2 id="title-who">Who can see what</h2>
             <div class="roles" id="roles" role="group" aria-label="Choose a role" hidden></div>
@@ -126,7 +132,8 @@
                 <li>The team chooses the 24 words. It could empty the wallet, or lock wrong words: the contract cannot check them.</li>
                 <li>The viewing key is public and shows where the money goes: the witness needs a new Zcash address.</li>
                 <li>A partner answers for its version, even if someone stole it.</li>
-                <li>The relay and Zama see the internet address of the witness, not the report. The relay could also keep a ZEC payment and never send its report.</li>
+                <li>The relay, Zama and the public BSC server see the internet address of the witness, even if it pays in ZEC. They can tell which report it sent, not what it says.</li>
+                <li>The relay could keep a ZEC payment and never send its report. It sends 60 free reports an hour at most: a mole with several internet addresses can fill them. Reports paid in ZEC have 60 more places.</li>
                 <li>Secrecy depends on Zama: enough of its key holders together could decrypt everything.</li>
                 <li>Everything runs on test networks. The contract is not audited.</li>
               </ul>

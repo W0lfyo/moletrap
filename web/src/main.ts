@@ -1,9 +1,10 @@
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
-import { formatEther } from 'viem';
+import { formatEther, formatUnits } from 'viem';
 
 import fullFlow from '../../evidence/full-flow.json' with { type: 'json' };
+import zecLoop from '../../evidence/zec-loop.json' with { type: 'json' };
 import { formatOpening, formatPrice, formatSupply } from '../../shared/leak.ts';
-import { DEMO, OPEN_TRAP } from '../../shared/moletrap.ts';
+import { DEMO, OPEN_TRAP, ZCASH } from '../../shared/moletrap.ts';
 import { newWords, packPlan, unpackPlan, wordsToReward, type LaunchPlan } from '../../shared/secret.ts';
 import { chain, contract } from './chain.ts';
 import { openTrap, relayInfo } from './relay.ts';
@@ -11,7 +12,7 @@ import { forgetReports, keptReports } from './reports.ts';
 import { showReward } from './reward.ts';
 import { partnerAt } from './scene.ts';
 import { onStage, setStage, stage } from './stage.ts';
-import { $, el, step, txLink } from './ui.ts';
+import { $, el, link, step, txLink, zecLink } from './ui.ts';
 import { clearReport, connectReports, takeZec } from './witness.ts';
 import { encryptPair, readVersion, zama } from './zama.ts';
 
@@ -137,7 +138,7 @@ function drawSeats() {
     const on = stage.step === 'choose' ? stage.pointed : stage.talking;
     seat.classList.toggle('on', on === i + 1);
     seat.disabled = stage.step !== 'choose';
-    seat.querySelector('small')!.textContent = trap?.versions[i].plan ? 'has read its version' : 'bond locked';
+    seat.querySelector('small')!.textContent = trap?.versions[i].plan ? 'version read' : 'bond locked';
   });
 }
 onStage(drawSeats);
@@ -246,6 +247,20 @@ const recorded: [keyof typeof fullFlow, string][] = [
 $('recorded-intro').textContent = `Made on ${fullFlow.date.slice(0, 10)} by a script, on BSC testnet.`;
 $('recorded').append(
   ...recorded.map(([key, text]) => el('li', {}, txLink((fullFlow[key] as { hash: string }).hash, text))),
+);
+
+// The full loop in ZEC, from its evidence file too.
+const loop: [string, string, HTMLAnchorElement][] = [
+  [`${zecLoop.reward.zec} ZEC`, 'The team fills a Zcash wallet, and locks its 24 words in the trap.', zecLink(zecLoop.reward.zcashPayment, 'See the payment')],
+  ['0.01 BNB', 'A partner locks its bond, and reads its version.', txLink(zecLoop.postBond.hash, 'See the bond')],
+  [`${formatUnits(ZCASH.price, 8)} ZEC`, 'A witness reports this version, inside a private payment.', zecLink(zecLoop.zcashPayment, 'See the payment')],
+  [`Partner ${zecLoop.leaker}`, 'The contract names the mole, and burns its bond.', txLink(zecLoop.settle.hash, 'See the verdict')],
+  [`${zecLoop.rewardMoved.zec} ZEC`, 'The witness opens the wallet with the 24 words, and takes the money.', zecLink(zecLoop.rewardMoved.zcashPayment, 'See the payment')],
+];
+$('loop-steps').append(...loop.map(([big, text, proof]) => el('li', {}, el('b', {}, big), el('span', {}, text), proof)));
+$('loop-about').append(
+  `Trap ${zecLoop.trapId}, on ${zecLoop.date}, from this site with Noir Wallet, on test networks. We played every role, and only one partner had locked a bond: the contract had one version to compare. `,
+  link('https://github.com/W0lfyo/moletrap/blob/main/docs/zcash.md#3-the-full-loop-in-one-trap', 'How to check it'),
 );
 
 showReward($('reward'), OPEN_TRAP);

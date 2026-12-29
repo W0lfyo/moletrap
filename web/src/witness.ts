@@ -197,7 +197,7 @@ async function payReport(sealed: Report, wallet: Wallet | undefined): Promise<nu
     );
   }
   // The wait is long: the witness can change its mind and report without paying.
-  setStage({ step: 'waiting', title: 'On its way.', written: [] });
+  setStage({ step: 'waiting', title: wallet ? 'On its way.' : 'Your turn to pay.', written: [] });
   freeze(false);
   const reportId = await step(
     'report-progress',

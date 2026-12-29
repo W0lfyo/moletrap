@@ -1,5 +1,5 @@
 // Bundles the site into dist/. On Vercel, it also writes the relay functions in the format Vercel expects.
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 import { build } from 'esbuild';
 
@@ -9,7 +9,7 @@ const shared = { bundle: true, minify: true, format: 'esm', logLevel: 'warning' 
 
 rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist');
-for (const file of ['style.css', 'mole.svg', 'host-grotesk.woff2']) cpSync(`web/${file}`, `dist/${file}`);
+for (const file of ['style.css', 'mole.svg', 'share.jpg', 'host-grotesk.woff2']) cpSync(`web/${file}`, `dist/${file}`);
 const PAGES = ['index', 'report', 'partner', 'team'];
 for (const page of PAGES) {
   // What several pages share is written once, in web/parts.
@@ -18,8 +18,9 @@ for (const page of PAGES) {
   );
   writeFileSync(`dist/${page}.html`, html);
 }
-await build({
+const { metafile } = await build({
   ...shared,
+  metafile: true,
   entryPoints: ['main', 'report', 'partner', 'team', 'zama-worker'].map((page) => `web/src/${page}.ts`),
   outdir: 'dist',
   splitting: true,
@@ -27,6 +28,14 @@ await build({
   // The Zama SDK also supports Node: these imports are never reached in a browser.
   external: ['node:*'],
 });
+// The licences of the libraries inside these files: they ask to come with every copy.
+const used = new Set(Object.keys(metafile.inputs).flatMap((file) => /^.*node_modules\/(?:@[^/]+\/)?[^/]+/.exec(file) ?? []));
+const licences = [...used].sort().map((folder) => {
+  const { name, version, license } = JSON.parse(readFileSync(`${folder}/package.json`, 'utf8'));
+  const text = ['LICENSE', 'LICENCE', 'LICENSE.md', 'LICENSE.txt'].map((file) => `${folder}/${file}`).find((file) => existsSync(file));
+  return `${name} ${version}: ${license}\n\n${text ? readFileSync(text, 'utf8').trim() : 'No licence file in the package.'}\n`;
+});
+writeFileSync('dist/licenses.txt', [...new Set(licences)].join(`\n${'-'.repeat(60)}\n\n`));
 console.log('Site built in dist/');
 
 if (process.env.VERCEL) {

@@ -302,6 +302,7 @@ if (asked !== undefined) {
   start('fill-form', 'amount', TEAM_START.zec);
   askWallet((connected) => {
     wallet = connected;
+    $('ahead').hidden = true;
     show('step-plan');
     // Zama takes a second or two to load: start early. If it fails, the last step tries again.
     zama().catch(() => undefined);

@@ -18,20 +18,20 @@ Everybody gets the exact numbers at the public announcement. **[Try it](https://
 
 | Criterion | Our answer |
 |---|---|
-| Use case: what becomes possible when financial data stays confidential | Sharing a price before a launch, with money at stake if it leaks. If versions or reports were readable, anyone would take the reward |
+| Use case: what becomes possible when financial data stays confidential | Sharing a price before a launch, with money at stake if it leaks. Readable versions or reports would let anyone take the reward |
 | Confidentiality design | [What stays encrypted and who can decrypt it](#who-can-see-what), [six rules](#six-rules-in-the-contract) |
 | Functionality | The full application on BSC testnet: [the proofs](#check-it) |
 | User experience | A witness needs no wallet. The browser encrypts and decrypts: nobody handles a key |
-| Mainnet readiness | 93 tests, run on GitHub at each change, a verified contract, a [path to mainnet](docs/mainnet.md) |
+| Mainnet readiness | 97 tests (14 on trial contracts), run on GitHub at each change, a verified contract, a [path to mainnet](docs/mainnet.md) |
 
 **Shielded Labs × NoirWallet, Bringing ZEC to BNB Chain**
 
 | Criterion | Our answer |
 |---|---|
-| Functionality: a complete, verifiable ZEC flow | [One trap did it all](docs/zcash.md#3-the-full-loop-in-one-trap) from the site: reward filled, bond locked, report paid in ZEC, mole named, reward moved. `npm run check-zec` checks it on both chains |
-| ZEC adoption: practical utility | ZEC carries a secret message to a contract on another chain, and rewards someone nobody can name: the witness has no address to give, so it gets a whole wallet. One payment to a new address, and the trail ends |
-| BNB Chain value | **Assets:** a trap locks one BNB bond per partner. **Users:** ZEC holders reach a contract there without owning BNB. **Application:** token launches get a deterrent where their partners already have money |
-| User experience | Noir Wallet opens with the payment filled in. Without it, the site shows what to copy |
+| Functionality: a complete, verifiable ZEC flow | [One trap went all the way](docs/zcash.md#3-the-full-loop-in-one-trap) from the site, with one version to compare: reward filled, bond locked, report paid in ZEC, mole named, reward moved. `npm run check-zec` checks it on both chains |
+| ZEC adoption: practical utility | ZEC carries a secret message to a contract on another chain, and rewards someone nobody can name: the witness gives no address, so it gets a whole wallet. One payment to a new address, and the trail ends |
+| BNB Chain value | **Assets:** a trap locks one BNB bond per partner. **Users:** ZEC holders reach a contract without owning BNB. **Application:** token launches get a deterrent where their partners already have money |
+| User experience | Noir Wallet opens with the payment filled in, or the site shows it |
 | Adoption potential | Teams that launch a token on BNB Chain: they know their partners by name, and each launch has a new secret. The contract has no owner, and anyone can run a relay. Not yet tested with real teams |
 
 ## Check it
@@ -63,37 +63,38 @@ The answer is public only as `words XOR mask`. The mask never leaves the browser
 |---|---|
 | A mole loses money if it reports itself | The bond is at least twice the value that the team declares for the reward |
 | A blind guess does not pay | 2,097,152 versions, and a stake worth ten times the average gain |
-| The team earns nothing from an accusation | The bond of the mole and the lost stakes are burned: otherwise, it could guess for free, or trick an honest partner |
+| The team earns nothing from an accusation | The bond of the mole and the lost stakes are burned: the team can neither guess for free, nor trick an honest partner |
 | One reward, and the bonds come back | An encrypted boolean gives the words to the first right report only. Bonds come back after the deadline, 7 days later at most |
 | Only the number of the leaker becomes public | Its public decryption is checked on chain with `FHE.checkSignatures` |
 | The relay can steal nothing | One proof covers the leak and the mask, and a mask works once in the whole contract: a replay would reveal it |
 
-Each rule has tests that try to break it: [`test/Moletrap.test.ts`](test/Moletrap.test.ts).
+Tests try to break each rule: [`test/Moletrap.test.ts`](test/Moletrap.test.ts).
 
 ## Real or simulated
 
 | Part | Status |
 |---|---|
 | Encryption, versions, comparison, bonds, refunds | Real, on BSC testnet with the Zama testnet |
-| The people in the demo | The visitor plays the partners and the witness, one server account the team and the relay |
+| The people in the demo | The visitor plays partners and witness, our server the team and the relay |
 | The 24 words in the demo | Valid, made in the browser, but their wallet is **empty** |
 | ZEC | Real, on the Zcash testnet. [Trap 24](https://moletrap.vercel.app/report?trap=24) was filled from the team page with Noir Wallet, until 31 January 2027. Its bond is far too small for this reward ([details](docs/zcash.md#how-a-team-fills-the-reward)) |
 
 ## Limits
 
-- It needs the three exact numbers. "About four cents", or one digit changed, goes through. So do a partner who trades in silence, and two who mix their versions.
+- It needs the three exact numbers. "About four cents", or one digit changed, goes through. So do silent trading, and two partners who mix their versions.
 - A round number gives itself away: from $0.042016, a partner guesses $0.042, and can leak the truth. The team page warns.
-- A partner who confirms two of its numbers to someone leaves 128 versions to try. That person can win the reward and get the bond burned, and our relay pays the stakes, up to its hourly limit.
+- A partner who confirms two of its numbers to someone leaves 128 versions to try. That person can win the reward and get the bond burned.
 - A mole can report itself first: it wins the reward, loses at least twice its declared value, and the real witness gets nothing.
-- The contract cannot check the 24 words or their value. The team could lock wrong words, or empty the wallet, which the site would show.
+- The contract cannot check the 24 words: the team could lock wrong ones, or empty the wallet, which the site would show.
 - The list of partners is public: for a secret one, each needs a new account. A partner answers for its version, even if stolen.
-- The public viewing key shows where the reward goes: the witness needs a new address. If it clears its browser too early, its mask and the reward are lost.
-- The relay and Zama see the internet address of the witness, not the report. A relay can keep a ZEC payment and send nothing. Ours looks for payments only when a page asks, and a late one is lost.
-- Enough of Zama's key holders together could decrypt everything. The contract is not audited, and only ran with Zama's testnet.
+- The public viewing key shows where the reward goes: the witness needs a new address. If it clears its browser too early, the reward is lost.
+- The relay, Zama and the public BSC server see the internet address of the witness, even if it pays in ZEC, and which report it sent, not what it says.
+- A relay can keep a ZEC payment and send nothing. Ours looks for payments only when a page asks, and a late one is lost. A mole with several addresses can fill its 60 free reports an hour: paid ones have 60 more.
+- Enough of Zama's key holders together could decrypt everything. The contract is not audited, and only ran on test networks.
 
 ## Run it
 
-Node 22.23 or later. Main versions: Solidity 0.8.27, `@fhevm/solidity` and `@fhevm/sdk` 0.14.9, Hardhat 3.25.0, viem 2.55.19, `@noir-wallet/sdk` 2.2.1.
+Node 22.23.4 or later. Versions: Solidity 0.8.27, `@fhevm/solidity` and `@fhevm/sdk` 0.14.9, Hardhat 3.25.0, viem 2.55.19, `@noir-wallet/sdk` 2.2.1.
 
 ```sh
 npm ci --ignore-scripts
@@ -101,21 +102,21 @@ npm test               # on the Zama mock, no key needed. Types: npm run typeche
 npm run check-zec      # opens the ZEC payments above, and finds the report
 ```
 
-`npm audit` lists 15 alerts, all from `ws` and `zod`: neither is in the code of the site or the relay.
+`npm audit`: 15 alerts, from `ws` and `zod`, absent from the site and the relay.
 
-The rest needs [test BNB](https://faucet.zalalena.com/bsc), and [test ZEC](docs/zcash.md#5-run-it-yourself) for the Zcash run.
+The rest needs [test BNB](https://faucet.zalalena.com/bsc), and [test ZEC](docs/zcash.md#5-run-it-yourself) for Zcash.
 
 ```sh
 npm run accounts       # creates four test accounts in .env
-npm start              # site and relay on http://localhost:5180, 0.0014 test BNB on the RELAY account
-npm run full-flow      # the whole flow, 0.0005 on RELAY and 0.0001 on TEAM
-npm run refund-demo    # takes back the bonds of the closed demo traps
+npm start              # site and relay on http://localhost:5180, 0.0014 test BNB on RELAY
+npm run full-flow      # the whole flow, 0.0005 on RELAY, 0.0001 on TEAM
+npm run refund-demo    # takes back the bonds of closed demo traps
 ```
 
 ## Origin
 
-All the code was written during the hackathon, with the help of an AI assistant. It uses the libraries listed in [`package.json`](package.json), the font [Host Grotesk](https://github.com/Element-Type/HostGrotesk) (SIL Open Font License), and no earlier project. The fur on the site is our own code for the graphics card ([`web/src/shaders.ts`](web/src/shaders.ts)): no library, no picture, no model.
+All the code was written during the hackathon, with an AI assistant. It uses the libraries of [`package.json`](package.json) ([licences](https://moletrap.vercel.app/licenses.txt): Zama's grants no patent rights), the font [Host Grotesk](https://github.com/Element-Type/HostGrotesk) (SIL OFL), and no earlier project. The fur is our own code ([`web/src/shaders.ts`](web/src/shaders.ts)).
 
-The idea of marking each copy is old ("canary trap"). Research has proposed a collateral lost on a leak ([2015](https://doi.org/10.1145/2810103.2813698), [2018/1050](https://eprint.iacr.org/2018/1050)) and a bounty for the informer ([2018/1166](https://eprint.iacr.org/2018/1166)). We searched GitHub, the hackathon gallery and the web on 28 and 29 December 2026. The closest we found: [Zandglass](https://github.com/0xBadSign/zandglass) seals the words of a Zcash wallet until a date, [CipherBounty](https://www.hackquest.io/projects/CipherBounty) pays encrypted rewards for software bugs with Zama, [Bounzy](https://github.com/Cassxbt/Bounzy) pays whistleblowers with Zama, and [Underdoor](https://github.com/LSUDOKO/underdoor) carries bug reports to BNB Chain through Nym, which also hides the internet address.
+The idea of marking each copy is old ("canary trap"). Research has proposed a collateral lost on a leak ([2015](https://doi.org/10.1145/2810103.2813698), [2018/1050](https://eprint.iacr.org/2018/1050)) and a bounty for the informer ([2018/1166](https://eprint.iacr.org/2018/1166)). Closest projects found on GitHub, the hackathon gallery and the web on 28 and 29 December 2026: [Zandglass](https://github.com/0xBadSign/zandglass) seals the words of a Zcash wallet until a date, [CipherBounty](https://www.hackquest.io/projects/CipherBounty) pays encrypted bug bounties and [Bounzy](https://github.com/Cassxbt/Bounzy) whistleblowers, both with Zama, and [Underdoor](https://github.com/LSUDOKO/underdoor) carries bug reports through Nym, which also hides the internet address. With [Zatgate](https://www.hackquest.io/projects/Zatgate), [ZecTopUpBNB](https://www.hackquest.io/projects/ZecTopUpBNB) and [ZecSettle](https://www.hackquest.io/projects/ZecSettle), a ZEC payment also acts on BNB Chain, but its receiver reads the message.
 
 [MIT licence](LICENSE)
