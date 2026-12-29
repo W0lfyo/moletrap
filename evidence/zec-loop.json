@@ -1,0 +1,54 @@
+{
+  "date": "2026-12-29",
+  "site": "https://moletrap.vercel.app",
+  "contract": "0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2",
+  "trapId": 29,
+  "team": "0x9892bf76723742C70459C68FAcaBc2a47198965C",
+  "partner": "0xB1Eb6955B920dB6e90dC0A7c85A149B4417d019A",
+  "reward": {
+    "zcashPayment": "b290e19b87c63a792f4ed2367f0d593ebdda014ea2f2865d7cfaed2ea32336a8",
+    "zcashBlock": 4800206,
+    "zec": "0.0025"
+  },
+  "createTrap": {
+    "hash": "0x593884a089cd19bc9a490802f0ec602bdf755ea43d07648607e134c3f0229874",
+    "time": "2026-12-29T11:54:18Z",
+    "gasUsed": 788029
+  },
+  "postBond": {
+    "partner": 1,
+    "hash": "0x772132d118d72c737178d92f867b992bf6bcc07158fbd69275e92dbb1d66e1b3",
+    "time": "2026-12-29T11:55:05Z",
+    "gasUsed": 230379
+  },
+  "reportId": 33,
+  "leaker": 1,
+  "zcashPayment": "bdea9b590fc55b0432d6b83889d38bf5b589484d86993398951fe6a7b5b201f3",
+  "zcashBlock": 4800223,
+  "opening": {
+    "action": 1,
+    "key": "790a14f19eac7a24b8f301f0b65f478b3561d6059e62458fc7dba71f54a973a2",
+    "receiver": "bb5b25ca81a69b325a75c0918f7ca10843ae644b5a1899b48d8932185cb84c0c"
+  },
+  "report": {
+    "hash": "0x91b2c328ecd25787ae3cd6e37d4417b8fd910a6ccb29a97c7e32d117329f6597",
+    "time": "2026-12-29T11:59:18Z",
+    "gasUsed": 741350
+  },
+  "settle": {
+    "hash": "0x665903468e11adf314be18f52a63df379dc93c8d745f533d8f8ae7f2cb4248e4",
+    "time": "2026-12-29T11:59:32Z",
+    "gasUsed": 427522
+  },
+  "rewardMoved": {
+    "zcashPayment": "834b5d8aa4d96c726d29cf64c911c8a5212d9936bb4731c84d7fdb5695cf8cb4",
+    "zcashBlock": 4800234,
+    "zec": "0.002476",
+    "recipient": "ebe7f708b59023c0d4b33e683946f517b333f317e8bf05c6cacc9437b8d5d489c1c497d142853db795d4ab"
+  },
+  "film": {
+    "sha256": "4c6cca5782a57ed353178c7b45e04e901b03f2252219d3b567e52f87fab20d6d",
+    "seconds": 527,
+    "pauses": 3
+  }
+}

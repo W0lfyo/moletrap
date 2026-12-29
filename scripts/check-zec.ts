@@ -5,7 +5,7 @@ import { FUNDED_BY_HAND, ZCASH } from '../shared/moletrap.ts';
 import { readRewardText } from '../shared/reward.ts';
 import { findReport, getTrap } from '../web/src/chain.ts';
 import { readReport } from '../web/src/zama.ts';
-import { fundedRun, keyOfLastRun, paidReport, payments } from './zcash/evidence.ts';
+import { fullLoop, fundedRun, keyOfLastRun, paidReport, payments, type PaidReport } from './zcash/evidence.ts';
 import { fetchTransaction } from './zcash/lightwalletd.ts';
 import { openDisclosed, parseViewingKey, paymentsIn } from './zcash/orchard.ts';
 import { rewardReader } from './zcash/reward.ts';
@@ -13,8 +13,7 @@ import { rewardReader } from './zcash/reward.ts';
 const { contract, trapId } = fundedRun();
 
 /** From the message of the payment to the verdict of the contract. */
-async function checkReport() {
-  const { zcashPayment, opening, trapId, reportId, leaker } = paidReport();
+async function checkReport({ zcashPayment, opening, trapId, reportId, leaker }: PaidReport) {
   const { bytes, block } = await fetchTransaction(zcashPayment);
   const payment = openDisclosed(bytes, opening);
   const report = payment && memoToReport(payment.memo);
@@ -27,15 +26,28 @@ async function checkReport() {
   console.log(`The same encrypted report is report ${found} of trap ${trapId} on BSC testnet: partner ${leaker} is the mole.`);
 }
 
-/** The same reading as the site, without its relay. */
-async function checkMoney(trapId: number) {
+/** The reward of a trap, line by line: the same reading as the site, without its relay. */
+async function moneyOf(trapId: number, expected?: string): Promise<string[]> {
   const { text } = await getTrap(trapId);
   const wallet = trapId === FUNDED_BY_HAND.trapId ? { viewingKey: text, payment: FUNDED_BY_HAND.payment } : readRewardText(text);
-  if (wallet?.payment === undefined) return console.log(`Trap ${trapId} shows no payment into its reward wallet.`);
+  if (wallet?.payment === undefined) return [`Trap ${trapId} shows no payment into its reward wallet.`];
   const { filled, left, payment, block, spent, checked } = await rewardReader({ viewingKey: wallet.viewingKey, payment: wallet.payment })();
-  console.log(`Block ${block}: ${Number(filled) / 1e8} ZEC in the reward wallet of trap ${trapId}. (${payment})`);
-  if (spent) console.log(`Block ${spent.block}: money left it. (${spent.payment})`);
-  console.log(`Block ${checked.block}, the last one: ${Number(left) / 1e8} ZEC left.`);
+  const sent = spent ? paymentsIn((await fetchTransaction(spent.payment)).bytes, parseViewingKey(wallet.viewingKey)) : [];
+  if (expected !== undefined && !sent.some(({ recipient }) => recipient === expected)) throw new Error('The reward did not go to the recorded address.');
+  return [
+    `Block ${block}: ${Number(filled) / 1e8} ZEC in the reward wallet of trap ${trapId}. (${payment})`,
+    ...sent.map(({ amount, recipient }) => `Block ${spent!.block}: the reward wallet sent ${Number(amount) / 1e8} ZEC to ${recipient.slice(0, 12)}… (${spent!.payment})`),
+    `Block ${checked.block}, the last one: ${Number(left) / 1e8} ZEC left in the reward wallet.`,
+  ];
+}
+
+/** One trap, in the order of the chains: the money of the team, the report, the money of the witness. */
+async function checkLoop() {
+  const loop = fullLoop();
+  const [filled, ...moved] = await moneyOf(loop.trapId, loop.rewardMoved.recipient);
+  console.log(filled);
+  await checkReport(loop);
+  console.log(moved.join('\n'));
 }
 
 async function checkReward() {
@@ -58,10 +70,13 @@ try {
   const trapId = process.argv[2];
   if (trapId !== undefined && !/^\d{1,9}$/.test(trapId)) throw new Error('Give the number of a trap.');
   if (trapId === undefined) {
-    await checkReport();
+    console.log('The full loop, in one trap:');
+    await checkLoop();
+    console.log('\nEarlier runs:');
+    await checkReport(paidReport());
     await checkReward();
   }
-  await checkMoney(Number(trapId ?? FUNDED_BY_HAND.trapId));
+  console.log((await moneyOf(Number(trapId ?? FUNDED_BY_HAND.trapId))).join('\n'));
 } catch (error) {
   console.error(`FAILED: ${(error as Error).message}`);
   process.exitCode = 1;

@@ -28,7 +28,7 @@ Everybody gets the exact numbers at the public announcement. **[Try it](https://
 
 | Criterion | Our answer |
 |---|---|
-| Functionality: a complete, verifiable ZEC flow | A report paid in ZEC from the site is judged on BNB Chain: `npm run check-zec` opens the payment and finds it there |
+| Functionality: a complete, verifiable ZEC flow | [One trap did it all](docs/zcash.md#3-the-full-loop-in-one-trap) from the site: reward filled, bond locked, report paid in ZEC, mole named, reward moved. `npm run check-zec` checks it on both chains |
 | ZEC adoption: practical utility | ZEC carries a secret message to a contract on another chain, and rewards someone nobody can name: the witness has no address to give, so it gets a whole wallet. One payment to a new address, and the trail ends |
 | BNB Chain value | **Assets:** a trap locks one BNB bond per partner. **Users:** ZEC holders reach a contract there without owning BNB. **Application:** token launches get a deterrent where their partners already have money |
 | User experience | Noir Wallet opens with the payment filled in. Without it, the site shows what to copy |
@@ -41,8 +41,8 @@ Everybody gets the exact numbers at the public announcement. **[Try it](https://
 | The site | https://moletrap.vercel.app, with pages for [teams](https://moletrap.vercel.app/team), [partners](https://moletrap.vercel.app/partner) and [witnesses](https://moletrap.vercel.app/report) |
 | Contract, BSC testnet | [`0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2`](https://testnet.bscscan.com/address/0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2), [source code, exact match](https://sourcify.dev/server/repo-ui/97/0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2) |
 | The whole flow, 11 transactions | [`evidence/full-flow.json`](evidence/full-flow.json): [the right report](https://testnet.bscscan.com/tx/0x6ab826fdeebe032e908a7af90de573de4a8902a2b76832670d98ba40ad932467), [the bond burned](https://testnet.bscscan.com/tx/0xe9dd9d455abe839a8d35d1d87c8531ce9e6af374acbc203fa6cff389e3f8edb3) |
-| A report from the site inside a ZEC payment, with Noir Wallet | [`evidence/zec-site.json`](evidence/zec-site.json): [the payment](https://testnet.zecblock.com/tx/3f86a772ad3176af072a39a53cfb6de51a3038489ba579a4b731f96262d9618c), [the report](https://testnet.bscscan.com/tx/0xc1ae3e7c357e376f052e6130373c0c2b4d4057205daeefafeb425fdc5d78ebfc), [the bond burned](https://testnet.bscscan.com/tx/0x098c597f97893ab384d6d6304d04fbfbee2bd51f44e5cae90a61cb8c0aab2637), [how it works](docs/zcash.md#1-the-report-travels-in-a-zec-payment) |
-| The same flow with a funded wallet, and the 0.0089 test ZEC it sent to the witness | [`evidence/funded-run.json`](evidence/funded-run.json), [the payment](https://testnet.zecblock.com/tx/b8d14b785264825a58f0b7020a3993e36dec55c22602d9e72280105f3b8376e7), [step by step](docs/zcash.md#3-the-reward-is-a-funded-wallet) |
+| The full ZEC loop in one trap, from the site with Noir Wallet | [`evidence/zec-loop.json`](evidence/zec-loop.json): [reward filled](https://testnet.zecblock.com/tx/b290e19b87c63a792f4ed2367f0d593ebdda014ea2f2865d7cfaed2ea32336a8), [report paid in ZEC](https://testnet.zecblock.com/tx/bdea9b590fc55b0432d6b83889d38bf5b589484d86993398951fe6a7b5b201f3), [bond burned](https://testnet.bscscan.com/tx/0x665903468e11adf314be18f52a63df379dc93c8d745f533d8f8ae7f2cb4248e4), [reward moved](https://testnet.zecblock.com/tx/834b5d8aa4d96c726d29cf64c911c8a5212d9936bb4731c84d7fdb5695cf8cb4), [step by step](docs/zcash.md#3-the-full-loop-in-one-trap) |
+| Earlier runs with ZEC | [`evidence/zec-site.json`](evidence/zec-site.json), a paid report, and [`evidence/funded-run.json`](evidence/funded-run.json), a funded reward |
 
 ## Who can see what
 

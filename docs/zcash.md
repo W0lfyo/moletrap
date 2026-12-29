@@ -19,7 +19,7 @@ A witness has no BNB, and a free relay must limit its visitors. So a witness can
 
 The relay checks the amount against the commitment written on chain, so a payment that announces more than it holds is ignored. It needs no database: the contract takes a mask once, so a report cannot be sent twice.
 
-Three real runs on 28 December 2026, 0.001 test ZEC each:
+Three real runs on 28 December 2026, 0.001 test ZEC each. The latest one is part of the [full loop](#3-the-full-loop-in-one-trap):
 
 - **From the public site, with its button and Noir Wallet**: [`3f86a772…d9618c`](https://testnet.zecblock.com/tx/3f86a772ad3176af072a39a53cfb6de51a3038489ba579a4b731f96262d9618c), block 4,796,457. The relay found the payment alone, and its report was on BSC testnet 32 seconds after the time of the Zcash block. The contract named partner 1 and burned its bond: [`evidence/zec-site.json`](../evidence/zec-site.json).
 - The same with the site on our computer: [`17a072df…7e7e0e`](https://testnet.zecblock.com/tx/17a072df3b50928a55977e683abbfde304492ebba48d0190a294d1d4b47e7e0e).
@@ -76,35 +76,48 @@ Naming the payment matters: finding the money of a wallet without it means tryin
 
 What it does not do: money added later by another payment is not counted, and the site relies on our relay to read the chain. `npm run check-zec -- 7` reads the same thing without the relay, for trap 7 or any other. Trap 7 is older than this: its payment is written in [`shared/moletrap.ts`](../shared/moletrap.ts), not in the contract.
 
-## 3. The reward is a funded wallet
+## 3. The full loop, in one trap
 
-One run from the trap to the ZEC, on 28 December 2026, with the [current contract](../README.md#check-it). Hashes in [`evidence/funded-run.json`](../evidence/funded-run.json).
+On 29 December 2026, trap 29 went from the ZEC of the team to the ZEC of the witness, on the public site, with Noir Wallet. Hashes in [`evidence/zec-loop.json`](../evidence/zec-loop.json).
 
-1. **The team hides the wallet.** The 24 words of a wallet that held 0.0089 test ZEC were encrypted in trap 7 ([`0xa6a2…fcd2`](https://testnet.bscscan.com/tx/0xa6a2b579952058c19776cb4b304367644e025b5d3af5c3f9662109330e36fcd2)). Its viewing key is public in the same trap, in `rewardWallet`.
-2. **The witness reports.** The right report ([`0x49f7…32be`](https://testnet.bscscan.com/tx/0x49f793ae20c3e6e2f18693b2f39b55957296b1b93959306c3d3b0864649732be)) gave back 24 words. The bond of partner 2 was burned ([`0xa9bd…934e`](https://testnet.bscscan.com/tx/0xa9bdb64e5eb0bf9d21862093fd79669ba614057ccdf355dfed8eb7b7d7ea934e)).
-3. **The witness opens the wallet.** It had been deleted from Noir Wallet. The 24 words shown by the script, and nothing else, restored it with its balance.
-4. **The witness takes the reward.** The restored wallet sent everything it held, 0.008904 ZEC, to another wallet: [`b8d14b78…8376e7`](https://testnet.zecblock.com/tx/b8d14b785264825a58f0b7020a3993e36dec55c22602d9e72280105f3b8376e7), block 4,795,361.
+| Who | Step | Transaction |
+|---|---|---|
+| Team | Fills a new wallet with 0.0025 test ZEC | [`b290e19b…2336a8`](https://testnet.zecblock.com/tx/b290e19b87c63a792f4ed2367f0d593ebdda014ea2f2865d7cfaed2ea32336a8), block 4,800,206 |
+| Team | Encrypts its 24 words in trap 29, with a bond of 0.01 test BNB | [`0x5938…9874`](https://testnet.bscscan.com/tx/0x593884a089cd19bc9a490802f0ec602bdf755ea43d07648607e134c3f0229874) |
+| Partner 1, from another account | Locks its bond, then reads its version | [`0x7721…e1b3`](https://testnet.bscscan.com/tx/0x772132d118d72c737178d92f867b992bf6bcc07158fbd69275e92dbb1d66e1b3) |
+| Witness | Reports this version inside a payment of 0.001 test ZEC | [`bdea9b59…b201f3`](https://testnet.zecblock.com/tx/bdea9b590fc55b0432d6b83889d38bf5b589484d86993398951fe6a7b5b201f3), block 4,800,223 |
+| Relay | Finds the payment, and sends the report | [`0x91b2…6597`](https://testnet.bscscan.com/tx/0x91b2c328ecd25787ae3cd6e37d4417b8fd910a6ccb29a97c7e32d117329f6597) |
+| Contract | Names partner 1, and burns its bond | [`0x6659…48e4`](https://testnet.bscscan.com/tx/0x665903468e11adf314be18f52a63df379dc93c8d745f533d8f8ae7f2cb4248e4) |
+| Witness | Reads the 24 words, imports them in Noir Wallet, and sends everything to a new address: 0.002476 ZEC | [`834b5d8a…cf8cb4`](https://testnet.zecblock.com/tx/834b5d8aa4d96c726d29cf64c911c8a5212d9936bb4731c84d7fdb5695cf8cb4), block 4,800,234 |
 
-Steps 3 and 4 were done by hand, and one person played the team and the witness. Anyone can check, with the command below, that the wallet of the trap made this payment.
+The witness had the 24 words less than a minute after paying. Unlike in trap 24, the bond was worth more than twice the reward.
 
-What rests on our word: that the contract gave these 24 words, and that they restored the wallet. The team knows the words from the start, so it could make up a mask that "opens" any answer. We first published such a mask as a proof, which was wrong.
+**What anyone can check:** `npm run check-zec` starts with this trap. It opens the three payments, finds the paid report on BSC testnet, reads the verdict, and follows the reward out of the wallet.
 
-**Never use this wallet.** It is empty, and because of that mask its 24 words are public.
+**What rests on our word:** that the contract gave these 24 words, and that they were enough to open the wallet. No public data can prove it: the team knows the words from the start. We filmed the screen, 8 min 47 s with the clock in view and three pauses, none of them between the start of the report and the last payment. The film is not online yet.
 
-Both payments of that day went to the same address of ours. A real witness must use a new one.
+One person played everybody, with separate accounts, and the account of the team gave the partner [its test BNB](https://testnet.bscscan.com/tx/0xb73bfc5fd1eb6976500fd211897040fc77645205128539b2e998b73278ffaa35). Partner 2 is a test account of ours that locked no bond, so the contract had one version to compare. The [other runs](../README.md#check-it) had three.
 
-Traps 4 to 6 of the current contract are tries of the script with a made-up, empty wallet. A first run the same day, on our [previous contract](https://testnet.bscscan.com/address/0x4792943c761AB5aC2aB242B5487ab3FC2987e3eB), ended with a payment of 0.005 ZEC (`9d12b342…afcf91`) from the same wallet, without restoring it.
+**Never use this wallet.** It is empty, and its 24 words are in the film.
+
+### An earlier run, by script
+
+On 28 December 2026, trap 7 held the words of a wallet made by Noir Wallet, with 0.0089 test ZEC: [`evidence/funded-run.json`](../evidence/funded-run.json). A script played the team, the partners and the witness. The report was not paid in ZEC. The right report ([`0x49f7…32be`](https://testnet.bscscan.com/tx/0x49f793ae20c3e6e2f18693b2f39b55957296b1b93959306c3d3b0864649732be)) gave back the 24 words, and the bond of partner 2 was burned ([`0xa9bd…934e`](https://testnet.bscscan.com/tx/0xa9bdb64e5eb0bf9d21862093fd79669ba614057ccdf355dfed8eb7b7d7ea934e)). The wallet, deleted from Noir Wallet, came back with these words, and sent everything it held, 0.008904 ZEC, to another wallet: [`b8d14b78…8376e7`](https://testnet.zecblock.com/tx/b8d14b785264825a58f0b7020a3993e36dec55c22602d9e72280105f3b8376e7), block 4,795,361.
+
+We first published the mask of this run as a proof that the contract gave the words. That was wrong: a team can make up a mask that "opens" any answer. Because of it, these 24 words are public too: never use this wallet either. Two payments of that day went to the same address of ours. A real witness must use a new one.
+
+Traps 4 to 6 are tries of the script with a made-up, empty wallet. A first run, on our [previous contract](https://testnet.bscscan.com/address/0x4792943c761AB5aC2aB242B5487ab3FC2987e3eB), ended with a payment of 0.005 ZEC (`9d12b342…afcf91`) from the same wallet, without restoring it.
 
 ## 4. Check the payments
 
-An explorer shows that a private payment exists, not what it holds. This command does, with public data only. It starts with the report of section 1, then opens the payments of the reward:
+An explorer shows that a private payment exists, not what it holds. This command does, with public data only. It starts with the full loop, then opens the report of section 1 and the payments of trap 7:
 
 ```sh
 npm ci --ignore-scripts
 npm run check-zec
 ```
 
-For the reward, it reads the viewing key in the trap on BSC testnet, downloads the payments of [`evidence/zcash.json`](../evidence/zcash.json) from a public Zcash server, and opens them. A payment opens only if this wallet sent it. It ends with what is left in the wallet. The code is in [`scripts/zcash/`](../scripts/zcash), and [`test/zcash.test.ts`](../test/zcash.test.ts) checks its keys with the official [Zcash test vectors](https://github.com/zcash/zcash-test-vectors).
+For a reward, it reads the viewing key in the trap on BSC testnet, downloads the payments from a public Zcash server, and opens them. A payment opens only if this wallet sent it. It ends with what is left in the wallet. The code is in [`scripts/zcash/`](../scripts/zcash), and [`test/zcash.test.ts`](../test/zcash.test.ts) checks its keys with the official [Zcash test vectors](https://github.com/zcash/zcash-test-vectors).
 
 ## 5. Run it yourself
 
