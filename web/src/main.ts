@@ -9,42 +9,44 @@ import { chain, contract } from './chain.ts';
 import { openTrap, relayInfo } from './relay.ts';
 import { forgetReports, keptReports } from './reports.ts';
 import { showReward } from './reward.ts';
-import { $, el, show, step, txLink } from './ui.ts';
-import { clearReport, connectReports, LOSE_WORDS, takeZec } from './witness.ts';
+import { partnerAt } from './scene.ts';
+import { onStage, setStage, stage } from './stage.ts';
+import { $, el, step, txLink } from './ui.ts';
+import { clearReport, connectReports, takeZec } from './witness.ts';
 import { encryptPair, readVersion, zama } from './zama.ts';
 
 const PLAN: LaunchPlan = DEMO.plan;
+const START = stage.title;
 
 /** The trap of this visitor. The keys of its three partners never leave the browser. */
-type Trap = { id: number; deadline: number; keys: ReturnType<typeof privateKeyToAccount>[] };
+type Trap = {
+  id: number;
+  deadline: number;
+  keys: ReturnType<typeof privateKeyToAccount>[];
+  /** What each partner has read, or is reading. */
+  versions: { plan?: LaunchPlan; reading?: Promise<LaunchPlan> }[];
+};
 let trap: Trap | undefined;
-let mole: number | undefined;
 /** True once a right report has named the mole of this trap. */
 let found = false;
 
-/** A number of a version, with the digits that differ from the real plan highlighted. */
-function marked(text: string, reference: string) {
-  return [...text].map((char, i) => (char === reference[i] ? char : el('mark', {}, char)));
-}
 const written = (plan: LaunchPlan) => ({
   price: formatPrice(plan.price),
   opening: formatOpening(plan.opening),
   supply: formatSupply(plan.supply),
 });
-
-$('plan').append(
-  ...[
-    ['Price', `$${written(PLAN).price}`],
-    ['Opening', `${written(PLAN).opening} UTC`],
-    ['Tokens for sale', written(PLAN).supply],
-  ].flatMap(([name, value]) => [el('dt', {}, name), el('dd', {}, value)]),
-);
+const REAL = written(PLAN);
+/** The price of a version, in the fur. The digits that give it away are pink. */
+const priceOf = (plan: LaunchPlan) => ({ text: `$${formatPrice(plan.price)}`, real: `$${REAL.price}` });
 
 // Step 1. The browser makes the partners and the 24 words, encrypts, and the relay sends.
 $('set-trap').addEventListener('click', async () => {
-  const button = $<HTMLButtonElement>('set-trap');
-  button.disabled = true;
   $('trap-progress').replaceChildren();
+  setStage({
+    step: 'setting',
+    title: 'One secret, three versions.',
+    written: [{ text: `$${REAL.price}` }, { text: `${REAL.opening.slice(-5)} UTC` }, { text: REAL.supply }],
+  });
   try {
     const keys = Array.from({ length: DEMO.partners }, () => privateKeyToAccount(generatePrivateKey()));
     const { relay, zcash } = await step('trap-progress', 'Loading Zama in your browser', async () => {
@@ -73,108 +75,160 @@ $('set-trap').addEventListener('click', async () => {
         `. Each bond is ${formatEther(DEMO.bond)} test BNB.`,
       ],
     );
-    trap = { id: opened.trapId, deadline, keys };
-    drawHoles();
-    show('step-mole');
+    trap = { id: opened.trapId, deadline, keys, versions: keys.map(() => ({})) };
+    chooseMole();
+    void readAll(trap);
   } catch {
-    button.disabled = false;
+    setStage({ step: 'start', title: START, written: [] });
   }
 });
 
-// Step 2. The chosen partner reads its version with its own key, then leaks it.
-function drawHoles() {
-  $('mole-progress').replaceChildren();
-  $('holes').replaceChildren(
-    ...Array.from({ length: DEMO.partners }, (_, i) => {
-      const hole = el(
-        'button',
-        { type: 'button', className: 'hole' },
-        el('span', { className: 'burrow' }, el('img', { src: '/mole.svg', alt: '' })),
-        `Partner ${i + 1}`,
-      );
-      hole.addEventListener('click', () => leakFrom(i + 1));
-      return hole;
-    }),
-  );
+/** Each partner reads its version with its own key. Once is enough, and a failure can be tried again. */
+function versionOf(current: Trap, partner: number): Promise<LaunchPlan> {
+  const version = current.versions[partner - 1];
+  version.reading ??= (async () => {
+    const key = current.keys[partner - 1];
+    const [, , , handle] = await chain.readContract({
+      ...contract,
+      functionName: 'getPartner',
+      args: [BigInt(current.id), BigInt(partner)],
+    });
+    version.plan = unpackPlan(await readVersion({ address: key.address, signer: key }, handle));
+    return version.plan;
+  })().catch((error: unknown) => {
+    version.reading = undefined;
+    throw error;
+  });
+  return version.reading;
 }
-const holes = () => [...$('holes').children] as HTMLButtonElement[];
+
+/** Starts early, so that a version is there when the visitor points at its mole. A click tries again. */
+async function readAll(current: Trap) {
+  for (let partner = 1; partner <= DEMO.partners; partner++) {
+    await versionOf(current, partner).catch(() => undefined);
+    if (trap !== current) return;
+    drawSeats();
+    if (stage.step === 'choose' && stage.pointed === partner) point(partner, true);
+  }
+}
+
+// Step 2. The chosen partner reads its version with its own key, then leaks it.
+const chooseMole = () => setStage({ step: 'choose', title: 'Who talks?', written: [], partners: DEMO.partners, pointed: 0, talking: 0 });
+
+function point(partner: number, again = false) {
+  if (stage.step !== 'choose' || (stage.pointed === partner && !again)) return;
+  const plan = trap?.versions[partner - 1]?.plan;
+  setStage({ pointed: partner, written: plan ? [priceOf(plan)] : [] });
+}
+
+const seats = Array.from({ length: DEMO.partners }, (_, i) => {
+  const partner = i + 1;
+  const seat = el('button', { type: 'button' }, el('b', {}, `Partner ${partner}`), el('small'));
+  seat.addEventListener('pointerenter', () => point(partner));
+  seat.addEventListener('focus', () => point(partner));
+  seat.addEventListener('blur', () => point(0));
+  seat.addEventListener('click', () => leakFrom(partner));
+  return seat;
+});
+$('holes').append(...seats);
+function drawSeats() {
+  document.body.classList.toggle('pointing', stage.step === 'choose' && stage.pointed > 0);
+  seats.forEach((seat, i) => {
+    const on = stage.step === 'choose' ? stage.pointed : stage.talking;
+    seat.classList.toggle('on', on === i + 1);
+    seat.disabled = stage.step !== 'choose';
+    seat.querySelector('small')!.textContent = trap?.versions[i].plan ? 'has read its version' : 'bond locked';
+  });
+}
+onStage(drawSeats);
+
+// The moles answer too, not only their names.
+const onSeat = (event: Event) => (event.target as Element).closest?.('button, a, input') != null;
+addEventListener('pointermove', (event) => {
+  if (event.pointerType !== 'touch' && !onSeat(event)) point(partnerAt(event.clientX, event.clientY));
+});
+addEventListener('click', (event) => {
+  const partner = stage.step === 'choose' && !onSeat(event) ? partnerAt(event.clientX, event.clientY) : 0;
+  if (partner > 0) void leakFrom(partner);
+});
 
 async function leakFrom(partner: number) {
   const current = trap!;
-  const key = current.keys[partner - 1];
-  holes().forEach((hole) => (hole.disabled = true));
   $('mole-progress').replaceChildren();
+  const plan = current.versions[partner - 1].plan;
+  setStage({ step: 'reading', title: `Partner ${partner} talks.`, talking: partner, pointed: 0, written: plan ? [priceOf(plan)] : [] });
   try {
-    const version = await step(
+    const [version] = await step(
       'mole-progress',
-      `Partner ${partner} decrypts its version`,
-      async () => {
-        const [, , , handle] = await chain.readContract({
-          ...contract,
-          functionName: 'getPartner',
-          args: [BigInt(current.id), BigInt(partner)],
-        });
-        return unpackPlan(await readVersion({ address: key.address, signer: key }, handle));
-      },
-      () => [`Partner ${partner} has read its version, and leaks it.`],
+      `Partner ${partner} reads its version, and leaks it`,
+      // Its version is often there already: leave time to read who talks.
+      () => Promise.all([versionOf(current, partner), new Promise((resolve) => setTimeout(resolve, 1_500))]),
     );
-    mole = partner;
-    const [leak, real] = [written(version), written(PLAN)];
-    $('post').replaceChildren(
-      'Got the launch plan 👀 $',
-      ...marked(leak.price, real.price),
-      ', opens ',
-      ...marked(leak.opening, real.opening),
-      ' UTC, ',
-      ...marked(leak.supply, real.supply),
-      ' tokens for sale.',
-    );
+    const leak = written(version);
     const form = $<HTMLFormElement>('report-form');
     for (const field of ['price', 'opening', 'supply'] as const) {
       (form.elements.namedItem(field) as HTMLInputElement).value = leak[field];
     }
     clearReport();
-    show('step-report');
+    askWitness();
   } catch {
-    holes().forEach((hole) => (hole.disabled = false));
+    chooseMole();
   }
 }
 
 // Step 3. The visitor becomes the witness.
+function askWitness() {
+  const plan = trap?.versions[stage.talking - 1]?.plan;
+  setStage({ step: 'report', title: 'What did you see?', written: plan ? [priceOf(plan)] : [], words: false });
+}
 connectReports({
   trap: () => trap && { ...trap, bond: DEMO.bond, text: DEMO.rewardWallet, rewardGone: found },
-  more: (leaker, words) => {
-    if (leaker === 0) return found ? [] : [el('p', {}, 'The mole is still hidden.')];
-    // Without a mole on screen, this is the answer to an older report.
-    if (mole === undefined) return [];
-    if (leaker !== mole) return [el('p', { className: 'error' }, 'Unexpected result.')];
-    found = true;
-    holes()[leaker - 1]?.classList.add('out');
-    if (words === undefined) return [];
-    return [el('p', { className: 'hint' }, 'Send the same report again: the contract gives the reward only once.')];
-  },
-  buttons: (words) => {
-    const again = el('button', { type: 'button', className: 'second' }, 'Start again with a new trap');
-    again.addEventListener('click', () => {
-      if (trap === undefined || words === undefined || confirm(LOSE_WORDS)) restart();
-    });
-    return [again];
+  ask: askWitness,
+  answered: (leaker) => (found ||= leaker > 0),
+  buttons: (leaker) => {
+    const button = (text: string, action: () => void) => {
+      const made = el('button', { type: 'button', className: 'second' }, text);
+      made.addEventListener('click', action);
+      return made;
+    };
+    // The answer to an older report, read again: there is no trap on screen.
+    if (trap === undefined) return [button('Back', restart)];
+    if (leaker === 0) return [button('Correct the report', askWitness), button('Play again', restart)];
+    // The contract gives the reward only once: the visitor can check.
+    return [button('Send it again', askWitness), button('Play again', restart)];
   },
 });
 
 function restart() {
-  // Only this demo trap: a report about another one keeps its mask.
+  // Only this demo trap, whose reward wallet is empty: a report about another one keeps its mask.
   if (trap) forgetReports(trap.id);
   trap = undefined;
-  mole = undefined;
   found = false;
   clearReport();
-  for (const id of ['step-mole', 'step-report']) $(id).hidden = true;
   $('step-kept').hidden = keptReports().length === 0;
   $('trap-progress').replaceChildren();
-  $<HTMLButtonElement>('set-trap').disabled = false;
-  show('step-trap');
+  $('mole-progress').replaceChildren();
+  setStage({ step: 'start', title: START, written: [], partners: 0, pointed: 0, talking: 0, found: 0, words: false });
 }
+
+// "Who can see what", one role at a time.
+const table = $<HTMLTableElement>('who');
+const roles = [...table.tHead!.rows[0].cells].slice(1).map((cell, i) => {
+  const button = el('button', { type: 'button' }, cell.textContent!);
+  button.addEventListener('click', () => showRole(i));
+  return button;
+});
+function showRole(role: number) {
+  roles.forEach((button, i) => button.setAttribute('aria-pressed', String(i === role)));
+  for (const row of table.tBodies[0].rows) {
+    [...row.cells].slice(1).forEach((cell, i) => cell.classList.toggle('shown', i === role));
+    row.classList.toggle('no', row.cells[role + 1].textContent === 'no');
+  }
+}
+table.classList.add('one-role');
+$('roles').append(...roles);
+$('roles').hidden = false;
+showRole(2);
 
 // The recorded run comes from the evidence file of the repository.
 const recorded: [keyof typeof fullFlow, string][] = [

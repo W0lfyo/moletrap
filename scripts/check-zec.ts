@@ -4,7 +4,7 @@ import { memoToReport } from '../shared/memo.ts';
 import { FUNDED_BY_HAND, ZCASH } from '../shared/moletrap.ts';
 import { readRewardText } from '../shared/reward.ts';
 import { findReport, getTrap } from '../web/src/chain.ts';
-import { readReport } from '../web/src/zama.ts';
+import { readReport } from '../web/src/zama-core.ts';
 import { fullLoop, fundedRun, keyOfLastRun, paidReport, payments, type PaidReport } from './zcash/evidence.ts';
 import { fetchTransaction } from './zcash/lightwalletd.ts';
 import { openDisclosed, parseViewingKey, paymentsIn } from './zcash/orchard.ts';

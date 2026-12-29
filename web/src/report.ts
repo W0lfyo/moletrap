@@ -2,10 +2,12 @@
 import { leftToReport } from '../../shared/rules.ts';
 import { isOpen, getPartners, openTraps, type Trap } from './chain.ts';
 import { relayInfo } from './relay.ts';
-import { forgetReports } from './reports.ts';
+import { forgetReports, keptReports } from './reports.ts';
 import { showReward } from './reward.ts';
+import './scene.ts';
+import { setStage, stage } from './stage.ts';
 import { closing, findTrap, isDemo, nameOf } from './trap.ts';
-import { $, el, show } from './ui.ts';
+import { $, el } from './ui.ts';
 import { clearReport, connectReports, freeze, LOSE_WORDS, offerZec, takeZec } from './witness.ts';
 import { zama } from './zama.ts';
 
@@ -13,18 +15,21 @@ import { zama } from './zama.ts';
 let shown: Trap | undefined;
 let left: ReturnType<typeof leftToReport> | undefined;
 const news = el('p');
+const START = stage.title;
+const findAnother = () => setStage({ step: 'start', title: START, found: 0, words: false });
+const ask = () => setStage({ step: 'report', title: 'What did you see?', words: false });
 
 const open = findTrap(async (found) => {
   shown = found;
   left = undefined;
   clearReport();
-  $('step-report').hidden = true;
+  findAnother();
   $('reward').hidden = false;
   void showReward($('reward'), found.id);
   const now = await look(found);
   if (now === undefined) return;
   $('trap-card').append(news);
-  $('step-report').hidden = !now.canReport;
+  if (now.canReport) ask();
   offerZec();
 });
 
@@ -37,7 +42,6 @@ async function look(trap: Trap, leaker = 0) {
   if (!isOpen(trap)) left = { ...left, canReport: false, text: 'This trap is closed: it takes no more reports.' };
   news.textContent = left.text;
   news.className = left.canReport ? '' : 'error';
-  $('report-form').hidden = !left.canReport;
   return left;
 }
 
@@ -47,21 +51,34 @@ connectReports({
     if (shown?.id !== trapId) return;
     await look(shown, leaker);
     // Nothing left to report, and no answer on screen: say why the form is gone.
-    if (!left?.canReport && leaker === undefined) show('trap-card');
+    if (!left?.canReport && leaker === undefined) findAnother();
   },
-  buttons: (words) => {
+  ask,
+  buttons: (leaker, words) => {
     const forget = el('button', { type: 'button', className: 'second' }, 'Delete the trace of my reports');
     forget.addEventListener('click', () => {
       if (words !== undefined && !confirm(LOSE_WORDS)) return;
       forgetReports();
       clearReport();
       $('step-kept').hidden = true;
-      if (left?.canReport) show('report-form');
+      findAnother();
     });
-    return [forget];
+    const next = el('button', { type: 'button', className: 'second' }, leaker === 0 && left?.canReport ? 'Correct the report' : 'Back to the traps');
+    next.addEventListener('click', () => {
+      // The mask stays in this browser: the answer can be read again.
+      clearReport();
+      $('step-kept').hidden = keptReports().length === 0;
+      if (leaker === 0 && left?.canReport) ask();
+      else findAnother();
+    });
+    return [next, forget];
   },
 });
 freeze(false);
+$('other-trap').addEventListener('click', () => {
+  clearReport();
+  findAnother();
+});
 
 /** The open traps, those of real teams first. */
 async function listTraps() {
@@ -74,9 +91,9 @@ async function listTraps() {
       'ul',
       { className: 'traps' },
       ...traps.map((each) => {
-        const button = el('button', { type: 'button', className: 'second small' }, `Trap ${each.id}`);
+        const button = el('button', { type: 'button', className: 'second' }, `Trap ${each.id}, ${nameOf(each)}`, el('small', {}, `closes ${closing(each)}`));
         button.addEventListener('click', () => void open(each.id));
-        return el('li', {}, button, ` ${nameOf(each)}, closes ${closing(each)}`);
+        return el('li', {}, button);
       }),
     ),
   );

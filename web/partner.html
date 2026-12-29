@@ -6,18 +6,20 @@
     <!-- part: head -->
     <script type="module" src="/partner.js"></script>
   </head>
-  <body>
+  <body data-step="start">
     <!-- part: nav -->
-    <header>
-      <h1>Your own copy.</h1>
-      <p class="lead">
-        A team shares a secret with you through Moletrap. Lock a bond, then read your version. Keep it to yourself, and the
-        bond comes back after the closing date.
-      </p>
+    <header class="hero short" id="hero">
+      <h1 id="title" tabindex="-1">Your own copy.</h1>
+      <div class="panel" id="panel">
+        <p class="lead">
+          A team shares a secret with you through Moletrap. Lock a bond, then read your version. Keep it to yourself, and the
+          bond comes back after the closing date.
+        </p>
+      </div>
     </header>
 
-    <main>
-      <section class="step" aria-labelledby="title-find">
+    <main class="column">
+      <section class="box step" aria-labelledby="title-find">
         <h2 id="title-find"><span>1</span> Which trap?</h2>
         <form id="find-trap" class="inline" novalidate>
           <label>Trap number <input name="trap" inputmode="numeric" autocomplete="off" /></label>
@@ -27,21 +29,21 @@
         <div id="trap-card" aria-live="polite"></div>
       </section>
 
-      <section class="step" id="step-wallet" aria-labelledby="title-wallet" hidden>
+      <section class="box step" id="step-wallet" aria-labelledby="title-wallet" hidden>
         <h2 id="title-wallet"><span>2</span> Your wallet</h2>
         <p>Connect the BNB Chain account that you gave to the team.</p>
         <div id="wallets"></div>
         <p id="place" aria-live="polite"></p>
       </section>
 
-      <section class="step" id="step-act" aria-labelledby="title-act" hidden>
+      <section class="box step" id="step-act" aria-labelledby="title-act" hidden>
         <h2 id="title-act"><span>3</span> Your bond and your version</h2>
         <div id="act"></div>
         <ol class="progress" id="act-progress" aria-live="polite"></ol>
         <div id="version" aria-live="polite"></div>
       </section>
 
-      <section aria-labelledby="title-know">
+      <section class="box" aria-labelledby="title-know">
         <h2 id="title-know">Before you lock a bond</h2>
         <ul>
           <li>Your version differs a little from the real plan, by design. Everybody gets the exact plan at the public announcement.</li>

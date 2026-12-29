@@ -3,6 +3,7 @@ import { formatOpening, formatPrice, formatSupply } from '../../shared/leak.ts';
 import { unpackPlan } from '../../shared/secret.ts';
 import { chain, contract, getPartners, getTrap, isOpen, type Partner, type Trap } from './chain.ts';
 import { bnb, closing, findTrap, lines } from './trap.ts';
+import './scene.ts';
 import { $, el, step, txLink } from './ui.ts';
 import { askWallet, type BnbWallet } from './wallets.ts';
 import { readVersion } from './zama.ts';

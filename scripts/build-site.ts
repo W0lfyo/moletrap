@@ -9,7 +9,7 @@ const shared = { bundle: true, minify: true, format: 'esm', logLevel: 'warning' 
 
 rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist');
-for (const file of ['style.css', 'mole.svg']) cpSync(`web/${file}`, `dist/${file}`);
+for (const file of ['style.css', 'mole.svg', 'host-grotesk.woff2']) cpSync(`web/${file}`, `dist/${file}`);
 const PAGES = ['index', 'report', 'partner', 'team'];
 for (const page of PAGES) {
   // What several pages share is written once, in web/parts.
@@ -20,7 +20,7 @@ for (const page of PAGES) {
 }
 await build({
   ...shared,
-  entryPoints: ['main', 'report', 'partner', 'team'].map((page) => `web/src/${page}.ts`),
+  entryPoints: ['main', 'report', 'partner', 'team', 'zama-worker'].map((page) => `web/src/${page}.ts`),
   outdir: 'dist',
   splitting: true,
   target: 'es2022',

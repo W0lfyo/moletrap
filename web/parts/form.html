@@ -1,19 +1,23 @@
-        <form id="report-form" novalidate>
-          <label>Price in dollars <input name="price" inputmode="decimal" autocomplete="off" /></label>
-          <label>Opening, UTC <input name="opening" autocomplete="off" placeholder="2027-03-18 14:52" /></label>
-          <label>Tokens for sale <input name="supply" autocomplete="off" /></label>
-          <p class="hint">All three numbers must be exact: one wrong digit, and the report names nobody. This browser keeps a trace of your report until you delete it.</p>
-          <p class="error" id="form-error" role="alert"></p>
-          <button type="submit" id="send-report">Report in secret</button>
-          <div id="zec-choice" hidden>
-            <button type="submit" id="pay-report" class="second">Report inside a ZEC payment</button>
-            <p class="hint">
-              Why pay 0.001 test ZEC? The free button sends your report from your internet address. Here, the relay finds it
-              in the private message of a Zcash payment: the chain shows neither who pays, nor how much, nor the message, and
-              this page does not tell the relay which payment is yours. You need <a href="https://zknoir.com" target="_blank" rel="noreferrer">Noir Wallet</a> in Testnet Mode,
-              some <a href="https://faucet.testnet.valargroup.dev" target="_blank" rel="noreferrer">test ZEC</a>, and a few minutes.
-              In its window, choose one account only: a site that sees several can link them.
+          <form id="report-form" novalidate>
+            <p class="sentence">
+              I saw a price of <span class="keep">$<input name="price" size="8" aria-label="Price in dollars" inputmode="decimal" autocomplete="off" placeholder="0.000000" />,</span>
+              opening on <input name="opening" size="15" aria-label="Opening, UTC" autocomplete="off" placeholder="2027-03-18 14:52" /> UTC,
+              with <input name="supply" size="9" aria-label="Tokens for sale" autocomplete="off" placeholder="0,000,000" /> tokens for sale.
             </p>
-          </div>
-        </form>
-        <ol class="progress" id="report-progress" aria-live="polite"></ol>
+            <p class="error" id="form-error" role="alert"></p>
+            <div class="actions">
+              <button type="submit" id="send-report">Report in secret</button>
+              <button type="submit" id="pay-report" class="second" hidden>Report with a ZEC payment</button>
+            </div>
+            <p class="hint">No name, no wallet. All three must be exact: change one digit, and nobody is named. This browser keeps a trace of your report until you delete it.</p>
+            <details id="zec-why" hidden>
+              <summary>Why pay 0.001 test ZEC?</summary>
+              <p>
+                The free button sends your report from your internet address. With ZEC, the relay finds it in the private message of a
+                Zcash payment: the chain shows neither who pays, nor how much, nor the message, and this page does not tell the
+                relay which payment is yours. You need <a href="https://zknoir.com" target="_blank" rel="noreferrer">Noir Wallet</a> in Testnet Mode,
+                some <a href="https://faucet.testnet.valargroup.dev" target="_blank" rel="noreferrer">test ZEC</a>, and a few minutes.
+                In its window, choose one account only: a site that sees several can link them.
+              </p>
+            </details>
+          </form>

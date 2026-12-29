@@ -11,6 +11,7 @@ import { getPartners, getTrap } from './chain.ts';
 import { checkPayment } from './relay.ts';
 import { showReward } from './reward.ts';
 import { askedTrap, bnb, describe } from './trap.ts';
+import './scene.ts';
 import { $, copyButton, el, messageOf, show, step, txLink, zec, zecLink } from './ui.ts';
 import { askWallet, type BnbWallet } from './wallets.ts';
 import { byHand, wordList } from './witness.ts';
@@ -138,7 +139,7 @@ $('fill-form').addEventListener('submit', async (event) => {
       (found) => [found ? noirConnected(found.accounts) : 'Noir Wallet is not in this browser: pay by hand, from a Zcash testnet wallet.'],
     );
     if (noir === undefined) {
-      $('fill-progress').append(el('li', {}, 'Send this, then give the number of the transaction below:', byHand(transfer)));
+      $('fill-progress').append(el('li', { className: 'todo' }, 'Send this, then give the number of the transaction below:', byHand(transfer)));
       $('paid-form').hidden = false;
       lockFill(false);
       return;

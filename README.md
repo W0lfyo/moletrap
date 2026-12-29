@@ -114,7 +114,7 @@ npm run refund-demo    # takes back the bonds of the closed demo traps
 
 ## Origin
 
-All the code was written during the hackathon, with the help of an AI assistant. It uses the libraries listed in [`package.json`](package.json) and no earlier project.
+All the code was written during the hackathon, with the help of an AI assistant. It uses the libraries listed in [`package.json`](package.json), the font [Host Grotesk](https://github.com/Element-Type/HostGrotesk) (SIL Open Font License), and no earlier project. The fur on the site is our own code for the graphics card ([`web/src/shaders.ts`](web/src/shaders.ts)): no library, no picture, no model.
 
 The idea of marking each copy is old ("canary trap"). Research has proposed a collateral lost on a leak ([2015](https://doi.org/10.1145/2810103.2813698), [2018/1050](https://eprint.iacr.org/2018/1050)) and a bounty for the informer ([2018/1166](https://eprint.iacr.org/2018/1166)). We searched GitHub, the hackathon gallery and the web on 28 and 29 December 2026. The closest we found: [Zandglass](https://github.com/0xBadSign/zandglass) seals the words of a Zcash wallet until a date, [CipherBounty](https://www.hackquest.io/projects/CipherBounty) pays encrypted rewards for software bugs with Zama, [Bounzy](https://github.com/Cassxbt/Bounzy) pays whistleblowers with Zama, and [Underdoor](https://github.com/LSUDOKO/underdoor) carries bug reports to BNB Chain through Nym, which also hides the internet address.
 

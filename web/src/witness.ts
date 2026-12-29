@@ -11,7 +11,8 @@ import { findReport, getTrap, type Trap } from './chain.ts';
 import { collectPayments, relayInfo, sendReport, settleReport } from './relay.ts';
 import { forgetReports, keepReport, keptReports, type KeptReport } from './reports.ts';
 import { bnb } from './trap.ts';
-import { $, copyButton, el, messageOf, show, step, txLink, zecLink } from './ui.ts';
+import { setStage, stage } from './stage.ts';
+import { $, copyButton, el, messageOf, step, txLink, zecLink } from './ui.ts';
 import { encryptPair, readReport } from './zama.ts';
 import type { Wallet } from './zec.ts';
 
@@ -22,20 +23,22 @@ export type WitnessPage = {
   trap: () => Target | undefined;
   /** Reads this trap again before a report, and after a right one, which found the partner `leaker`. */
   refresh?: (trapId: number, leaker?: number) => Promise<void>;
-  /** More lines under a result: `leaker` is 0 when the report names nobody. */
-  more?: (leaker: number, words: string | undefined) => Node[];
+  /** Shows the form, at first or again after a failure. */
+  ask: () => void;
+  /** Called with each answer of the contract: `leaker` is 0 when the report names nobody. */
+  answered?: (leaker: number) => void;
   /** The buttons under a result. */
-  buttons: (words: string | undefined) => Node[];
+  buttons: (leaker: number, words: string | undefined) => Node[];
 };
 
 export const LOSE_WORDS = 'Delete the mask of your report? If it won the 24 words, nobody can ever read them again.';
 
 /** What happened to the bond of the mole. */
 const BOND_NEWS = {
-  pending: () => 'Its bond is burned as soon as the result is written on chain.',
-  now: (bond: bigint) => `Its bond of ${bnb(bond)} is burned: the team does not earn it. The versions of the others stay secret.`,
-  before: () => 'Its bond is burned. The versions of the others stay secret.',
-  failed: () => 'The result is not written on chain yet, so its bond is not burned yet. Anyone can still write it.',
+  pending: () => ['Its bond will burn.', 'As soon as the result is written on chain.'],
+  now: (bond: bigint) => ['Its bond is burned.', `${bnb(bond)}: the team does not earn it. The versions of the others stay secret.`],
+  before: () => ['Its bond is burned.', 'The versions of the others stay secret.'],
+  failed: () => ['Its bond is not burned yet.', 'The result is not written on chain. Anyone can still write it.'],
 };
 type News = keyof typeof BOND_NEWS;
 
@@ -43,6 +46,10 @@ type News = keyof typeof BOND_NEWS;
 let attempt = 0;
 export const freeze = (disabled: boolean) => {
   for (const id of ['send-report', 'pay-report']) $<HTMLButtonElement>(id).disabled = disabled;
+};
+
+const offered = (zcash: boolean) => {
+  for (const id of ['pay-report', 'zec-why']) $(id).hidden = !zcash;
 };
 
 /** Shows the button that pays in ZEC, while the relay takes payments and one still has time to arrive. */
@@ -59,13 +66,14 @@ export function clearReport() {
   freeze(false);
   offerZec();
   $('report-progress').replaceChildren();
-  $('step-result').hidden = true;
+  hideWords();
+  $('step-result').replaceChildren();
 }
 
 export function connectReports(page: WitnessPage) {
   offerZec = () => {
     const trap = page.trap();
-    $('zec-choice').hidden = !relayTakesZec || trap === undefined || trap.rewardGone || !timeForZec(trap.deadline);
+    offered(relayTakesZec && trap !== undefined && !trap.rewardGone && timeForZec(trap.deadline));
   };
   setInterval(() => offerZec(), 20_000);
   $('report-form').addEventListener('submit', async (event) => {
@@ -111,6 +119,7 @@ export function connectReports(page: WitnessPage) {
       await report(page, trap, leak, inZec);
     } catch {
       // The failed step is already on screen.
+      if (mine === attempt) page.ask();
     }
     if (mine === attempt) freeze(false);
   });
@@ -121,12 +130,12 @@ export function connectReports(page: WitnessPage) {
     if (!confirm(LOSE_WORDS)) return;
     forgetReports();
     $('step-kept').hidden = true;
-    $('step-result').hidden = true;
   });
 }
 
 /** The witness encrypts the leak with a new mask. The relay sends it without being able to read it. */
 async function report(page: WitnessPage, trap: Target, leak: LaunchPlan, inZec: boolean) {
+  setStage({ step: 'sending', title: 'Checking blind.', written: [] });
   const mask = newMask();
   const { relay } = await relayInfo();
   const wallet = inZec
@@ -154,8 +163,9 @@ async function report(page: WitnessPage, trap: Target, leak: LaunchPlan, inZec: 
   );
   // The words first: they are already readable, even if the last step fails.
   const words = rewardToWords(result.maskedAnswer ^ mask);
-  const shown = resultOf(page, { ...result, text: trap.text }, words, 'pending', trap.bond);
-  showResults(page, [shown], words);
+  page.answered?.(result.leaker);
+  const shown = resultOf({ ...result, text: trap.text }, words, 'pending', trap.bond);
+  showResults(page, [shown]);
   if (result.leaker !== 0) await page.refresh?.(trap.id, result.leaker).catch(() => undefined);
   offerZec();
   try {
@@ -183,10 +193,11 @@ async function payReport(sealed: Report, wallet: Wallet | undefined): Promise<nu
     );
   } else {
     $('report-progress').append(
-      el('li', {}, 'Send this from the private balance of a Zcash testnet wallet, with the whole message:', byHand(transfer)),
+      el('li', { className: 'todo' }, 'Send this from the private balance of a Zcash testnet wallet, with the whole message:', byHand(transfer)),
     );
   }
   // The wait is long: the witness can change its mind and report without paying.
+  setStage({ step: 'waiting', title: 'On its way.', written: [] });
   freeze(false);
   const reportId = await step(
     'report-progress',
@@ -194,6 +205,7 @@ async function payReport(sealed: Report, wallet: Wallet | undefined): Promise<nu
     (say) => arrival(sealed.mask, say),
     () => ['The relay found a payment, and sent the report inside it to the contract.'],
   );
+  setStage({ step: 'sending', title: 'Checking blind.' });
   freeze(true);
   return reportId;
 }
@@ -251,7 +263,7 @@ async function readKept(page: WitnessPage) {
     // Every reward that was won, or the last answer.
     const won = answers.filter(({ words }) => words !== undefined);
     const chosen = won.length > 0 ? won : answers.slice(-1);
-    showResults(page, chosen.map((answer) => resultOf(page, answer, answer.words, answer.news)), chosen[0].words);
+    showResults(page, chosen.map((answer) => resultOf(answer, answer.words, answer.news)));
   } catch {
     // The failed step is already on screen.
   }
@@ -270,45 +282,89 @@ async function reopen(kept: KeptReport): Promise<Answer | undefined> {
   return { ...result, trapId: kept.trapId, text, words, news: settled ? 'before' : 'failed' };
 }
 
+const said = (title: string, more: string) => [el('b', {}, title), more];
+
 function resultOf(
-  page: WitnessPage,
   { leaker, maskedAnswer, trapId, text }: { leaker: number; maskedAnswer: bigint; trapId?: number; text: string },
   words: string | undefined,
   news: News,
   amount = 0n,
 ) {
-  const bond = el('p', {}, BOND_NEWS[news](amount));
-  const lines: Node[] = trapId === undefined ? [] : [el('p', { className: 'hint' }, `Trap ${trapId}`)];
+  const lines: Node[] = trapId === undefined ? [] : [el('p', { className: 'hint' }, `Trap ${trapId}${leaker === 0 ? '' : `, partner ${leaker}`}`)];
+  const bond = el('p');
+  const bondIs = (now: News) => {
+    const [title, more] = BOND_NEWS[now](amount);
+    bond.replaceChildren(...said(title, more));
+  };
+  bondIs(news);
   if (leaker === 0) {
-    lines.push(
-      el('p', { className: 'big' }, 'This version belongs to nobody.'),
-      el('p', {}, 'No bond moves, no reward, and the stake of the report is lost.'),
-    );
+    lines.push(el('p', {}, ...said('This version belongs to nobody.', 'No bond moves, no reward, and the stake of the report is lost. One wrong digit is enough: a real mole can use that too.')));
   } else {
-    lines.push(el('p', { className: 'big' }, `Partner ${leaker} is the mole.`), bond);
-    if (words === undefined) {
-      lines.push(el('p', {}, 'You were right, but the reward only goes to the first witness. No words this time.'));
-    } else {
-      lines.push(
-        el('p', {}, el('b', {}, 'Your reward: the 24 words of a Zcash wallet.'), ` ${adviceFor(text)}`),
-        wordList(words),
-        copyButton('Copy the 24 words', words),
-        el('p', {}, 'Only this browser can read them. This is all the public sees:'),
-        el('p', { className: 'number' }, toHex(maskedAnswer, { size: 32 })),
-      );
-    }
+    const reward =
+      words === undefined
+        ? said('No words this time.', 'You were right, but the reward only goes to the first witness.')
+        : said('You get 24 words.', `They open a Zcash wallet. ${adviceFor(text)}`);
+    lines.push(bond, el('p', {}, ...reward));
   }
-  lines.push(...(page.more?.(leaker, words) ?? []));
-  return { lines, bondIs: (now: News) => (bond.textContent = BOND_NEWS[now](amount)) };
+  return { leaker, words, maskedAnswer, text, lines, bondIs };
 }
+type Result = ReturnType<typeof resultOf>;
 
 export const wordList = (words: string) =>
-  el('ol', { className: 'words' }, ...words.split(' ').map((word) => el('li', {}, word)));
+  el('ol', { className: 'words' }, ...words.split(' ').map((word) => el('li', {}, el('span', {}, word))));
 
-function showResults(page: WitnessPage, results: { lines: Node[] }[], words: string | undefined) {
-  $('step-result').replaceChildren(
-    ...results.flatMap(({ lines }) => lines),
-    el('div', { className: 'actions' }, ...page.buttons(words)),
+function showResults(page: WitnessPage, results: Result[]) {
+  const [{ leaker, words }] = results;
+  const title = leaker === 0 ? 'Nobody moves.' : `Partner ${leaker} did it.`;
+  const summary = el(
+    'div',
+    { className: 'summary' },
+    ...results.map(({ lines }) => el('div', { className: 'result' }, ...lines)),
+    el(
+      'div',
+      { className: 'actions' },
+      ...results.flatMap((result) => (result.words === undefined ? [] : [wordsButton(result, results.length > 1, title)])),
+      ...page.buttons(leaker, words),
+    ),
   );
-  show('step-result');
+  hideWords();
+  $('step-result').replaceChildren(summary);
+  setStage({ step: leaker === 0 ? 'nobody' : 'found', title, written: [], found: leaker, words: false });
+}
+
+function hideWords() {
+  $('words').hidden = true;
+  $('words').replaceChildren();
+  if (stage.words) setStage({ words: false });
+}
+
+/** The words stay hidden until the witness asks for them: somebody else may be looking at the screen. */
+function wordsButton({ leaker, words, maskedAnswer, text }: Result, several: boolean, title: string) {
+  const button = el('button', { type: 'button' }, several ? `See the words of partner ${leaker}` : 'See the 24 words');
+  button.addEventListener('click', () => {
+    const summary = $('step-result').firstElementChild as HTMLElement;
+    const hide = el('button', { type: 'button', className: 'second' }, 'Hide them');
+    const copy = copyButton('Copy the 24 words', words!, '');
+    const secret = el(
+      'div',
+      { className: 'summary' },
+      el('p', {}, adviceFor(text)),
+      el('p', { className: 'hint' }, 'Only this browser can read them. This is all the public sees: ', el('span', { className: 'number' }, toHex(maskedAnswer, { size: 32 }))),
+      el('div', { className: 'actions' }, copy, hide),
+    );
+    hide.addEventListener('click', () => {
+      secret.remove();
+      summary.hidden = false;
+      hideWords();
+      setStage({ title });
+      button.focus({ preventScroll: true });
+    });
+    summary.hidden = true;
+    summary.after(secret);
+    $('words').replaceChildren(...wordList(words!).children);
+    $('words').hidden = false;
+    setStage({ title: '24 words.', words: true });
+    copy.focus({ preventScroll: true });
+  });
+  return button;
 }

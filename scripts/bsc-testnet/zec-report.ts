@@ -13,7 +13,7 @@ import { memoToReport, reportToMemo } from '../../shared/memo.ts';
 import { DEMO, MOLETRAP } from '../../shared/moletrap.ts';
 import { newMask, newWords, packPlan, rewardToWords, wordsToReward } from '../../shared/secret.ts';
 import { chain, contract } from '../../web/src/chain.ts';
-import { encryptPair, readReport, readVersion } from '../../web/src/zama.ts';
+import { encryptPair, readReport, readVersion } from '../../web/src/zama-core.ts';
 import { fetchTransaction } from '../zcash/lightwalletd.ts';
 import { incomingKey, parseViewingKey, receivedIn } from '../zcash/orchard.ts';
 
