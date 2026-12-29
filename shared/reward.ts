@@ -1,15 +1,24 @@
 // What a trap says about its reward, in the public text `rewardWallet`: "<viewing key> <payment or -> <name of the secret>".
 // The payment tells where to look: searching the whole chain for the money of a wallet would take many minutes.
+import { DEMO } from './moletrap.ts';
 
 export type RewardWallet = {
   viewingKey: string;
   /** The Zcash transaction that filled the wallet. */
   payment?: string;
-  /** What the team calls its secret, so that a witness can find the right trap. */
+  /** What the team calls its secret, so that a witness can recognise the trap. */
   name?: string;
 };
 
 export const MAX_NAME = 60;
+
+export const isDemoText = (text: string) => text === DEMO.rewardWallet;
+
+/** What to do with the 24 words that a trap with this public text gave. */
+export const adviceFor = (text: string) =>
+  isDemoText(text)
+    ? 'This wallet is empty: this trap is a demo.'
+    : 'Import them in an empty Noir Wallet, in Testnet Mode, then send the money to a new address.';
 
 export const writeReward = ({ viewingKey, payment = '-', name }: RewardWallet) =>
   [viewingKey, payment, name].filter((part) => part !== undefined).join(' ');

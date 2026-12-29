@@ -43,6 +43,8 @@ export const FUNDED_BY_HAND = { trapId: 7, payment: '9d12b3425c4ee7508d8b6d3a515
 /** The traps of the public demo: test money only. */
 export const DEMO = {
   partners: 3,
+  /** No round number, and an opening long after the judging. */
+  plan: { price: 42_371, opening: Date.UTC(2027, 2, 18, 14, 37) / 60_000, supply: 1_037_512 },
   bond: parseEther('0.00002'),
   rewardValue: parseEther('0.00001'),
   secondsOpen: 60 * 60,

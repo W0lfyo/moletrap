@@ -4,8 +4,10 @@ import { formatUnits, toHex, type Hex } from 'viem';
 import { parseLeak } from '../../shared/leak.ts';
 import { reportToMemo, type Report } from '../../shared/memo.ts';
 import { ZCASH } from '../../shared/moletrap.ts';
+import { adviceFor } from '../../shared/reward.ts';
+import { timeForZec } from '../../shared/rules.ts';
 import { newMask, packPlan, rewardToWords, type LaunchPlan } from '../../shared/secret.ts';
-import { findReport } from './chain.ts';
+import { findReport, getTrap, type Trap } from './chain.ts';
 import { collectPayments, relayInfo, sendReport, settleReport } from './relay.ts';
 import { forgetReports, keepReport, keptReports, type KeptReport } from './reports.ts';
 import { bnb } from './trap.ts';
@@ -13,11 +15,10 @@ import { $, copyButton, el, show, step, txLink, zecLink } from './ui.ts';
 import { encryptPair, readReport } from './zama.ts';
 import type { Wallet } from './zec.ts';
 
+type Target = Pick<Trap, 'id' | 'bond' | 'deadline' | 'text'>;
 export type WitnessPage = {
-  /** The trap that the next report is about. */
-  trap: () => { id: number; bond: bigint };
-  /** Said right after "the 24 words of a Zcash wallet". */
-  aboutReward: string;
+  /** The trap that the next report is about, once there is one. */
+  trap: () => Target | undefined;
   /** More lines under a result: `leaker` is 0 when the report names nobody. */
   more?: (leaker: number, words: string | undefined) => Node[];
   /** The buttons under a result. */
@@ -41,15 +42,29 @@ export const freeze = (disabled: boolean) => {
   for (const id of ['send-report', 'pay-report']) $<HTMLButtonElement>(id).disabled = disabled;
 };
 
+/** Shows the button that pays in ZEC, while the relay takes payments and one still has time to arrive. */
+let offerZec = () => {};
+let relayTakesZec = false;
+export function takeZec(zcash: boolean) {
+  relayTakesZec = zcash;
+  offerZec();
+}
+
 /** Forgets what is on screen, and stops waiting for a payment. */
 export function clearReport() {
   attempt++;
   freeze(false);
+  offerZec();
   $('report-progress').replaceChildren();
   $('step-result').hidden = true;
 }
 
 export function connectReports(page: WitnessPage) {
+  offerZec = () => {
+    const trap = page.trap();
+    $('zec-choice').hidden = !relayTakesZec || trap === undefined || !timeForZec(trap.deadline);
+  };
+  setInterval(() => offerZec(), 20_000);
   $('report-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     const fields = new FormData(event.target as HTMLFormElement);
@@ -64,12 +79,17 @@ export function connectReports(page: WitnessPage) {
       return;
     }
     $('form-error').textContent = '';
+    const trap = page.trap()!;
     const inZec = event.submitter?.id === 'pay-report';
     clearReport();
+    if (inZec && !timeForZec(trap.deadline)) {
+      $('form-error').textContent = 'This trap closes in less than 15 minutes. A ZEC payment could arrive too late, and be lost: report for free instead.';
+      return;
+    }
     const mine = attempt;
     freeze(true);
     try {
-      await report(page, page.trap(), leak, inZec);
+      await report(page, trap, leak, inZec);
     } catch {
       // The failed step is already on screen.
     }
@@ -87,7 +107,7 @@ export function connectReports(page: WitnessPage) {
 }
 
 /** The witness encrypts the leak with a new mask. The relay sends it without being able to read it. */
-async function report(page: WitnessPage, trap: { id: number; bond: bigint }, leak: LaunchPlan, inZec: boolean) {
+async function report(page: WitnessPage, trap: Target, leak: LaunchPlan, inZec: boolean) {
   const mask = newMask();
   const { relay } = await relayInfo();
   const wallet = inZec
@@ -115,7 +135,7 @@ async function report(page: WitnessPage, trap: { id: number; bond: bigint }, lea
   );
   // The words first: they are already readable, even if the last step fails.
   const words = rewardToWords(result.maskedAnswer ^ mask);
-  const shown = resultOf(page, result, words, 'pending', trap.bond);
+  const shown = resultOf(page, { ...result, text: trap.text }, words, 'pending', trap.bond);
   showResults(page, [shown], words);
   try {
     const { seizedFrom } = await step(
@@ -186,7 +206,7 @@ async function arrival(maskHandle: Hex, say: (text: string) => void): Promise<nu
   throw problem;
 }
 
-type Answer = Awaited<ReturnType<typeof readReport>> & { trapId: number; words: string | undefined; news: News };
+type Answer = Awaited<ReturnType<typeof readReport>> & { trapId: number; text: string; words: string | undefined; news: News };
 
 /** Back after closing the page: the masks kept in this browser open the answers written on chain. */
 async function readKept(page: WitnessPage) {
@@ -220,17 +240,18 @@ async function readKept(page: WitnessPage) {
 async function reopen(kept: KeptReport): Promise<Answer | undefined> {
   const reportId = await findReport(kept.maskHandle);
   if (reportId === undefined) return undefined;
-  const result = await readReport(reportId);
+  // The page for witnesses can hold the report of a demo, and the demo the report of a real trap.
+  const [result, { text }] = await Promise.all([readReport(reportId), getTrap(kept.trapId).catch(() => ({ text: '' }))]);
   const settled =
     result.settled ||
     (await settleReport({ reportId, leaker: result.leaker, proof: result.proof }).then(() => true, () => false));
   const words = rewardToWords(result.maskedAnswer ^ BigInt(kept.mask));
-  return { ...result, trapId: kept.trapId, words, news: settled ? 'before' : 'failed' };
+  return { ...result, trapId: kept.trapId, text, words, news: settled ? 'before' : 'failed' };
 }
 
 function resultOf(
   page: WitnessPage,
-  { leaker, maskedAnswer, trapId }: { leaker: number; maskedAnswer: bigint; trapId?: number },
+  { leaker, maskedAnswer, trapId, text }: { leaker: number; maskedAnswer: bigint; trapId?: number; text: string },
   words: string | undefined,
   news: News,
   amount = 0n,
@@ -248,7 +269,7 @@ function resultOf(
       lines.push(el('p', {}, 'You were right, but the reward only goes to the first witness. No words this time.'));
     } else {
       lines.push(
-        el('p', {}, el('b', {}, 'Your reward: the 24 words of a Zcash wallet.'), ` ${page.aboutReward}`),
+        el('p', {}, el('b', {}, 'Your reward: the 24 words of a Zcash wallet.'), ` ${adviceFor(text)}`),
         wordList(words),
         copyButton('Copy the 24 words', words),
         el('p', {}, 'Only this browser can read them. This is all the public sees:'),

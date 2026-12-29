@@ -6,7 +6,8 @@ import { BOND_STATUS, MOLETRAP, moletrapAbi } from '../../shared/moletrap.ts';
 
 export const chain = createPublicClient({
   chain: bscTestnet,
-  batch: { multicall: true },
+  // Large batches: the list of the open traps reads every trap.
+  batch: { multicall: { batchSize: 8_192 } },
   transport: fallback([http('https://bsc-testnet-rpc.publicnode.com'), http()]),
 });
 export const contract = { address: MOLETRAP, abi: moletrapAbi } as const;
@@ -66,9 +67,17 @@ export const getPartners = (trap: Trap): Promise<Partner[]> =>
     }),
   );
 
-/** The open traps among the last ones, newest first. */
-export async function openTraps(last = 40): Promise<Trap[]> {
-  const count = Number(await chain.readContract({ ...contract, functionName: 'trapCount' }));
-  const ids = Array.from({ length: Math.min(count, last) }, (_, i) => count - 1 - i);
-  return (await Promise.all(ids.map(getTrap))).filter(isOpen);
+const trapCount = async () => Number(await chain.readContract({ ...contract, functionName: 'trapCount' }));
+
+/** More than the demo account can pay for. A page never reads more, even if someone opens thousands of traps. */
+const MOST_TRAPS = 1_000;
+
+/**
+ * The open traps, newest first. Every demo opens a trap for an hour, and a team opens one for weeks: the last few are
+ * not enough. The tests give their own chain.
+ */
+export async function openTraps(countTraps = trapCount, read = getTrap): Promise<Trap[]> {
+  const count = await countTraps();
+  const ids = Array.from({ length: Math.min(count, MOST_TRAPS) }, (_, i) => count - 1 - i);
+  return (await Promise.all(ids.map(read))).filter(isOpen);
 }

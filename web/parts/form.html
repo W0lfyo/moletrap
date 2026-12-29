@@ -1,6 +1,6 @@
         <form id="report-form" novalidate>
           <label>Price in dollars <input name="price" inputmode="decimal" autocomplete="off" /></label>
-          <label>Opening, UTC <input name="opening" autocomplete="off" placeholder="2027-01-20 14:33" /></label>
+          <label>Opening, UTC <input name="opening" autocomplete="off" placeholder="2027-03-18 14:52" /></label>
           <label>Tokens for sale <input name="supply" autocomplete="off" /></label>
           <p class="hint">All three numbers must be exact: one wrong digit, and the report names nobody. This browser keeps a trace of your report until you delete it.</p>
           <p class="error" id="form-error" role="alert"></p>
@@ -8,9 +8,10 @@
           <div id="zec-choice" hidden>
             <button type="submit" id="pay-report" class="second">Report inside a ZEC payment</button>
             <p class="hint">
-              Your encrypted report travels in the private message of a Zcash payment of 0.001 test ZEC. The Zcash chain
-              shows neither who pays, nor how much, nor the message. You need Noir Wallet in Testnet Mode, some test ZEC,
-              and a few minutes.
+              Why pay 0.001 test ZEC? The free button sends your report from your internet address. Here, the relay finds it
+              in the private message of a Zcash payment: the chain shows neither who pays, nor how much, nor the message, and
+              this page does not tell the relay which payment is yours. You need <a href="https://zknoir.com" target="_blank" rel="noreferrer">Noir Wallet</a> in Testnet Mode,
+              some <a href="https://faucet.testnet.valargroup.dev" target="_blank" rel="noreferrer">test ZEC</a>, and a few minutes.
             </p>
           </div>
         </form>

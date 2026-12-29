@@ -14,9 +14,9 @@
     <header>
       <h1>Make the mole pay.</h1>
       <p class="lead">
-        You share a launch price with partners, and it leaks. With Moletrap, each partner gets a slightly different version
-        and locks a bond. A witness reports the leak in secret: the contract finds the mole, burns its bond, and gives the
-        witness the 24 words of a Zcash wallet.
+        You share a launch price with partners, and it leaks. With Moletrap, each partner locks a bond on BNB Chain and gets
+        a slightly different version, encrypted with Zama. A witness reports the leak in secret: the contract compares the
+        encrypted numbers, finds the mole, burns its bond, and gives the witness the 24 words of a Zcash wallet.
       </p>
       <p class="note">
         Test money on BSC testnet. One try takes a minute and needs no wallet.
@@ -31,7 +31,7 @@
         <dl class="plan" id="plan"></dl>
         <p>
           The contract adds a secret random number to each line of each partner: at most $0.000127, 2 h 07 min and 127
-          tokens. The team does not know who gets what.
+          tokens. The team does not know who gets what. None of these numbers is round: a partner could guess it.
         </p>
         <button type="button" id="set-trap">Set the trap</button>
         <ol class="progress" id="trap-progress" aria-live="polite"></ol>
@@ -55,7 +55,7 @@
 
       <section aria-labelledby="title-use">
         <h2 id="title-use">Use it with other people</h2>
-        <p>In the demo above, you play everybody. These pages are for one role each, on the same test networks:</p>
+        <p>Above, you play everybody. Here, each page is for one role:</p>
         <div class="roles">
           <a href="/team"><b>Teams</b> open a trap, with their own wallet.</a>
           <a href="/partner"><b>Partners</b> lock a bond and read their version.</a>
@@ -71,8 +71,8 @@
         </p>
         <div class="reward" id="reward" aria-live="polite"></div>
         <p class="hint">
-          We opened it from the team page, filled it with Noir Wallet, and locked the bond of its partner 1. It stays open
-          until 31 January 2027.
+          Opened from the team page and filled with Noir Wallet, until 31 January 2027. Its bond of 0.0001 BNB is far too
+          small for this reward: a mole would gain by reporting itself. The team page now warns about this.
         </p>
       </section>
 
@@ -89,38 +89,38 @@
               <tr><th>The reported leak</th><td>no</td><td>no</td><td>yes</td><td>no</td><td>no</td></tr>
               <tr><th>The number of the leaker</th><td>yes</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr>
               <tr><th>The 24 words</th><td>yes</td><td>no</td><td>if first</td><td>no</td><td>no</td></tr>
+              <tr><th>The accounts of all partners, and who paid each bond</th><td>yes</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr>
+              <tr><th>The name and end of a trap, and the time of each report</th><td>yes</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr>
             </tbody>
           </table>
         </div>
-        <p class="hint">Everybody gets the exact plan at the public announcement, when it is no longer a secret.</p>
+        <p class="hint">Everybody gets the exact plan at the public announcement, when it is no longer a secret. If the list of partners is a secret too, each partner needs a new account.</p>
       </section>
 
       <section aria-labelledby="title-real">
         <h2 id="title-real">Real or simulated in this demo</h2>
         <ul>
           <li><b>Real:</b> encryption, random numbers, comparison, bonds, transactions. Contract on BSC testnet.</li>
-          <li><b>Played by you:</b> the partners and the leak. Your browser creates the three partner accounts. On the pages for <a href="/team">teams</a> and <a href="/partner">partners</a>, everyone uses its own wallet.</li>
+          <li><b>Played by you:</b> the partners and the leak, with accounts made in your browser.</li>
           <li><b>One server account</b> plays the team, pays the three bonds, and relays the reports.</li>
-          <li>
-            <b>The 24 words are valid, but their Zcash wallet is empty.</b> Your browser makes new ones for every trap.
-          </li>
+          <li><b>The 24 words are valid, but their Zcash wallet is empty.</b></li>
         </ul>
       </section>
 
       <section aria-labelledby="title-limits">
         <h2 id="title-limits">What Moletrap does not do</h2>
         <ul>
-          <li>It needs the three exact numbers. A leak of the price alone, or "about four cents", goes through. So does a partner who trades in silence.</li>
-          <li>A partner who confirms two of its numbers to someone, even to another partner, leaves 128 versions to try. That person can win the reward, and the bond of the partner is burned although it leaked nothing in public.</li>
-          <li>A mole who feels caught can report itself first. It keeps the reward, loses at least twice as much, and the real witness gets nothing.</li>
+          <li>It needs the three exact numbers. A leak of the price alone, "about four cents", or a plan with one digit changed goes through. So does a partner who trades in silence.</li>
+          <li>A round number gives itself away. From $0.042016, a partner guesses $0.042, and can leak the truth without being caught.</li>
+          <li>A partner who confirms two of its numbers to someone, even to another partner, leaves 128 versions to try. That person can win the reward and get its bond burned.</li>
+          <li>A mole can report itself first: it keeps the reward, loses at least twice its declared value, and the real witness gets nothing.</li>
           <li>Two partners who mix their versions produce a leak that matches nobody.</li>
           <li>The team chooses the 24 words. It could empty the wallet, or lock wrong words: the contract cannot check them.</li>
-          <li>The viewing key of the wallet is public and shows where the money goes: the witness should send it to a new Zcash address.</li>
+          <li>The viewing key is public and shows where the money goes: the witness needs a new Zcash address.</li>
           <li>A partner answers for its version, even if someone stole it.</li>
-          <li>The relay and Zama see the internet address of the witness, not what the report says. With a ZEC payment, this page asks the relay to look for new payments, without saying which one is yours.</li>
-          <li>The relay could keep a ZEC payment and never send its report. The witness would see it: the report would not be on chain.</li>
+          <li>The relay and Zama see the internet address of the witness, not the report. The relay could also keep a ZEC payment and never send its report.</li>
           <li>Secrecy depends on Zama: enough of its key holders together could decrypt everything.</li>
-          <li>This demo uses the test networks of BNB Chain and Zama. The contract is not audited.</li>
+          <li>Everything runs on test networks. The contract is not audited.</li>
         </ul>
       </section>
 
@@ -131,6 +131,6 @@
       </section>
     </main>
 
-    <footer id="footer"></footer>
+    <!-- part: foot -->
   </body>
 </html>

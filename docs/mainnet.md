@@ -7,7 +7,7 @@ Today everything runs on test networks. This is what stands between Moletrap and
 | Zama on BNB Smart Chain mainnet | [Planned for Q1 2027](https://www.zama.org/post/zama-is-now-multichain-bringing-confidentiality-to-the-bnb-chain-ecosystem) by Zama. Nothing real can start before |
 | The contract | Has no owner, no pause and no upgrade: a new version is a new address. `ZamaBscConfig` in `@fhevm/solidity` 0.14.9 already has a branch for the mainnet (chain 56). We have not tried it: its addresses must be checked with Zama on launch day |
 | An independent audit | Not done. Needed before any real bond |
-| Limits per trap | 20 partners use 3.8 of the 20 million computing units (HCU) that Zama allows in a transaction |
+| Limits per trap | 20 partners use 3.8 of the 20 million computing units (HCU) that Zama allows in a transaction. The contract accepts any closing date: only the team page refuses one after the opening, or more than a year away |
 | The relay | One server today, paid by us. See below |
 | The pages | Done on the test networks: a team opens a trap and a partner locks its bond, each with its own wallet, and a witness reports without one. Missing for real use: a way for a team to prove that a trap is its own. Today, a witness compares an address |
 | The Zcash wallet | The 24 words work the same with real ZEC. The team page makes the wallet and fills it, on testnet. For real money, a team would rather make these words offline |
@@ -24,4 +24,4 @@ First, teams that launch a token on BNB Chain and share the plan with exchanges,
 
 ## What will not change
 
-The [limits](../README.md#limits) that come from the idea itself: rounded numbers, silent trading, and two partners who compare their versions.
+The [limits](../README.md#limits) that come from the idea itself: rounded numbers, a digit changed before the leak, silent trading, and two partners who compare their versions.

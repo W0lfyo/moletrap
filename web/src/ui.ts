@@ -1,7 +1,7 @@
 // What every page uses to show things: elements, links, steps, errors.
 import { formatUnits } from 'viem';
 
-import { EXPLORER } from '../../shared/moletrap.ts';
+import { EXPLORER, MOLETRAP } from '../../shared/moletrap.ts';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -47,6 +47,7 @@ export function show(id: string) {
   $(id).scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+$<HTMLAnchorElement>('contract').href = `${EXPLORER}/address/${MOLETRAP}`;
 for (const page of document.querySelectorAll('nav a')) {
   if (page.getAttribute('href') === location.pathname) page.setAttribute('aria-current', 'page');
 }

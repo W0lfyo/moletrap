@@ -2,13 +2,13 @@
 import { formatEther } from 'viem';
 
 import { formatOpening } from '../../shared/leak.ts';
-import { DEMO, EXPLORER } from '../../shared/moletrap.ts';
-import { readRewardText } from '../../shared/reward.ts';
+import { EXPLORER } from '../../shared/moletrap.ts';
+import { isDemoText, readRewardText } from '../../shared/reward.ts';
 import { getTrap, isOpen, type Trap } from './chain.ts';
 import { $, el, link, messageOf } from './ui.ts';
 
 export const bnb = (amount: bigint) => `${formatEther(amount)} test BNB`;
-export const isDemo = (trap: Trap) => trap.text === DEMO.rewardWallet;
+export const isDemo = (trap: Trap) => isDemoText(trap.text);
 export const closing = (trap: Trap) => `${formatOpening(Math.floor(trap.deadline / 60))} UTC`;
 export const nameOf = (trap: Trap) => (isDemo(trap) ? 'demo' : (readRewardText(trap.text)?.name ?? 'no name'));
 

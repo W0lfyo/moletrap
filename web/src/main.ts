@@ -3,20 +3,20 @@ import { formatEther } from 'viem';
 
 import fullFlow from '../../evidence/full-flow.json' with { type: 'json' };
 import { formatOpening, formatPrice, formatSupply } from '../../shared/leak.ts';
-import { DEMO, EXPLORER, MOLETRAP, OPEN_TRAP } from '../../shared/moletrap.ts';
+import { DEMO, OPEN_TRAP } from '../../shared/moletrap.ts';
 import { newWords, packPlan, unpackPlan, wordsToReward, type LaunchPlan } from '../../shared/secret.ts';
 import { chain, contract } from './chain.ts';
 import { openTrap, relayInfo } from './relay.ts';
 import { forgetReports, keptReports } from './reports.ts';
 import { showReward } from './reward.ts';
-import { $, el, link, show, step, txLink } from './ui.ts';
-import { clearReport, connectReports, LOSE_WORDS } from './witness.ts';
+import { $, el, show, step, txLink } from './ui.ts';
+import { clearReport, connectReports, LOSE_WORDS, takeZec } from './witness.ts';
 import { encryptPair, readVersion, zama } from './zama.ts';
 
-const PLAN: LaunchPlan = { price: 42_000, opening: Date.UTC(2027, 0, 20, 14) / 60_000, supply: 1_000_000 };
+const PLAN: LaunchPlan = DEMO.plan;
 
 /** The trap of this visitor. The keys of its three partners never leave the browser. */
-type Trap = { id: number; keys: ReturnType<typeof privateKeyToAccount>[] };
+type Trap = { id: number; deadline: number; keys: ReturnType<typeof privateKeyToAccount>[] };
 let trap: Trap | undefined;
 let mole: number | undefined;
 /** True once a right report has named the mole of this trap. */
@@ -51,10 +51,11 @@ $('set-trap').addEventListener('click', async () => {
       const [info] = await Promise.all([relayInfo(), zama()]);
       return info;
     });
-    $('zec-choice').hidden = !zcash;
+    takeZec(zcash);
     const input = await step('trap-progress', 'Encrypting the plan and the 24 words', () =>
       encryptPair(relay, packPlan(PLAN), wordsToReward(newWords())),
     );
+    const deadline = Math.floor(Date.now() / 1000) + DEMO.secondsOpen;
     const opened = await step(
       'trap-progress',
       'Opening the trap and locking three bonds on BSC testnet',
@@ -72,7 +73,7 @@ $('set-trap').addEventListener('click', async () => {
         `. Each bond is ${formatEther(DEMO.bond)} test BNB.`,
       ],
     );
-    trap = { id: opened.trapId, keys };
+    trap = { id: opened.trapId, deadline, keys };
     drawHoles();
     show('step-mole');
   } catch {
@@ -141,8 +142,7 @@ async function leakFrom(partner: number) {
 
 // Step 3. The visitor becomes the witness.
 connectReports({
-  trap: () => ({ id: trap!.id, bond: DEMO.bond }),
-  aboutReward: '(Empty in this demo.)',
+  trap: () => trap && { ...trap, bond: DEMO.bond, text: DEMO.rewardWallet },
   more: (leaker, words) => {
     if (leaker === 0) return found ? [] : [el('p', {}, 'The mole is still hidden.')];
     // Without a mole on screen, this is the answer to an older report.
@@ -193,7 +193,6 @@ $('recorded-intro').textContent = `Made on ${fullFlow.date.slice(0, 10)} by a sc
 $('recorded').append(
   ...recorded.map(([key, text]) => el('li', {}, txLink((fullFlow[key] as { hash: string }).hash, text))),
 );
-$('footer').append('Contract: ', link(`${EXPLORER}/address/${MOLETRAP}`, MOLETRAP));
 
 showReward($('reward'), OPEN_TRAP);
 

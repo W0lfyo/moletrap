@@ -5,7 +5,7 @@ import { forgetReports } from './reports.ts';
 import { showReward } from './reward.ts';
 import { closing, findTrap, isDemo, nameOf } from './trap.ts';
 import { $, el, show } from './ui.ts';
-import { clearReport, connectReports, freeze, LOSE_WORDS } from './witness.ts';
+import { clearReport, connectReports, freeze, LOSE_WORDS, takeZec } from './witness.ts';
 import { zama } from './zama.ts';
 
 let trap: Trap | undefined;
@@ -27,8 +27,7 @@ const open = findTrap(async (found) => {
 });
 
 connectReports({
-  trap: () => trap!,
-  aboutReward: 'Import them in an empty Noir Wallet, in Testnet Mode, then send the money to a new address.',
+  trap: () => trap,
   buttons: (words) => {
     const forget = el('button', { type: 'button', className: 'second' }, 'Delete the trace of my reports');
     forget.addEventListener('click', () => {
@@ -63,6 +62,6 @@ async function listTraps() {
 }
 listTraps().catch(() => undefined);
 
-relayInfo().then(({ zcash }) => ($('zec-choice').hidden = !zcash), () => undefined);
+relayInfo().then(({ zcash }) => takeZec(zcash), () => undefined);
 // Zama takes a second or two to load: start early. If it fails, the report tries again.
 zama().catch(() => undefined);

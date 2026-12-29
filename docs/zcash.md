@@ -33,6 +33,7 @@ What it does not do:
 - Zama sees an internet address when the browser encrypts. In our demo, the page also asks the relay to look for new payments, without saying which one is its own. With few visitors, the relay can guess. A relay that looks by itself all the time would not need this call.
 - The payment must come from a private balance. The relay does not read payments made from a public address, and those would show who pays.
 - The price is fixed, 0.001 test ZEC. It is not computed from the cost in BNB.
+- A payment that arrives after the trap closes is lost: the relay keeps the ZEC, and the contract refuses the report. So the site stops offering this way 15 minutes before the end.
 
 ## 2. Why the reward is a wallet and not a payment
 
@@ -57,7 +58,11 @@ The [team page](https://moletrap.vercel.app/team) does it in this order:
 
 So this page never writes a payment in a trap before the money is there.
 
-**A real one: trap 24**, on 28 December 2026, from the public site with Noir Wallet. The payment of 0.01 test ZEC is [`f4075829…460220`](https://testnet.zecblock.com/tx/f4075829878391efdfac5666478723f4b4e070960051bbf72f3c5e0fec460220), block 4,796,608. Then came [the trap](https://testnet.bscscan.com/tx/0x7a0df29a8aba3a351b09c4a026b5f04c2479018b5c6c5215ac06b853fdc319bd) and [the bond of partner 1](https://testnet.bscscan.com/tx/0x8c7c5e8586e76b10a210ea36c2d72313533ef9459b8d2dc1cc2f8661c3e5fffc). One person played the team and partner 1, with the same account. It is open until 31 January 2027: look inside with `npm run check-zec -- 24`. Hashes in [`evidence/team-page.json`](../evidence/team-page.json).
+**A real one: trap 24**, on 28 December 2026, from the public site with Noir Wallet. The payment of 0.01 test ZEC is [`f4075829…460220`](https://testnet.zecblock.com/tx/f4075829878391efdfac5666478723f4b4e070960051bbf72f3c5e0fec460220), block 4,796,608. Then came [the trap](https://testnet.bscscan.com/tx/0x7a0df29a8aba3a351b09c4a026b5f04c2479018b5c6c5215ac06b853fdc319bd) and [the bond of partner 1](https://testnet.bscscan.com/tx/0x8c7c5e8586e76b10a210ea36c2d72313533ef9459b8d2dc1cc2f8661c3e5fffc). One person played the team and partner 1, with the same account.
+
+This trap shows the money, not a good bond. On 29 December 2026, 1 ZEC was worth about 1.77 BNB (CoinGecko): with real money, its reward would be worth 0.0177 BNB, for a bond of 0.0001 BNB, and a mole would gain by reporting itself. A trap cannot be changed. The team page now starts with 0.0025 ZEC for a bond of 0.01 BNB, and warns when the reward is worth more than half of the bond.
+
+It is open until 31 January 2027: look inside with `npm run check-zec -- 24`. Hashes in [`evidence/team-page.json`](../evidence/team-page.json).
 
 ### How the site reads the reward
 

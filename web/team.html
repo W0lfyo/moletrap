@@ -28,20 +28,23 @@
         <h2 id="title-plan"><span>2</span> The secret and the rules</h2>
         <form id="plan-form" novalidate>
           <label>Name of the trap, public <input name="name" maxlength="60" autocomplete="off" placeholder="Launch of MOLE" /></label>
-          <p class="hint">A witness finds the trap with this name. Do not write the secret in it.</p>
+          <p class="hint">Partners and witnesses see this name next to the number of the trap. Do not write the secret in it.</p>
           <div class="pair">
-            <label>Price in dollars <input name="price" inputmode="decimal" autocomplete="off" placeholder="0.042" /></label>
-            <label>Tokens for sale <input name="supply" autocomplete="off" placeholder="1,000,000" /></label>
+            <label>Price in dollars <input name="price" inputmode="decimal" autocomplete="off" placeholder="0.042371" /></label>
+            <label>Tokens for sale <input name="supply" autocomplete="off" placeholder="1,037,512" /></label>
           </div>
-          <label>Opening, UTC <input name="opening" autocomplete="off" placeholder="2027-01-20 14:00" /></label>
+          <label>Opening, UTC <input name="opening" autocomplete="off" placeholder="2027-03-18 14:37" /></label>
           <p class="hint">These three numbers are encrypted in this page. Each partner gets them a little higher: at most $0.000127, 127 tokens and 2 h 07 min.</p>
+          <p class="warning" id="round-warning" role="status"></p>
           <label>BNB Chain accounts of the partners, one per line, from 2 to 20 <textarea name="partners" spellcheck="false" autocomplete="off"></textarea></label>
+          <p class="hint">Everybody can read these accounts in the trap, and who pays each bond. If the list of your partners is a secret, ask each one for a new account.</p>
           <div class="pair">
-            <label>Bond of each partner, in test BNB <input name="bond" inputmode="decimal" autocomplete="off" value="0.0002" /></label>
-            <label>What the reward is worth, in test BNB <input name="value" inputmode="decimal" autocomplete="off" value="0.0001" /></label>
+            <label>Bond of each partner, in test BNB <input name="bond" inputmode="decimal" autocomplete="off" /></label>
+            <label>What the reward is worth, in test BNB <input name="value" inputmode="decimal" autocomplete="off" /></label>
           </div>
-          <p class="hint">The bond must be at least twice the reward: a mole then loses money if it reports itself. The contract cannot check the value you declare.</p>
+          <p class="hint">The bond must be at least twice the reward: a mole then loses money if it reports itself. The contract cannot check the value you declare. For a try with an empty reward, 0.0002 and 0.0001 are enough.</p>
           <label>The trap closes, UTC <input name="closing" autocomplete="off" /></label>
+          <p class="hint">Before the opening, and within one year. This date is public: do not write the opening itself.</p>
           <p class="error" id="plan-error" role="alert"></p>
           <button type="submit">Next: the reward</button>
         </form>
@@ -53,7 +56,9 @@
         <div id="new-words"></div>
         <label class="check"><input type="checkbox" id="words-kept" /> I have saved these words. Without them, I cannot take my ZEC back if nobody reports a leak.</label>
         <form id="fill-form" novalidate>
-          <label>Amount in test ZEC <input name="amount" inputmode="decimal" autocomplete="off" value="0.01" /></label>
+          <label>Amount in test ZEC <input name="amount" inputmode="decimal" autocomplete="off" /></label>
+          <p class="hint">You need <a href="https://zknoir.com" target="_blank" rel="noreferrer">Noir Wallet</a> in Testnet Mode and some <a href="https://faucet.testnet.valargroup.dev" target="_blank" rel="noreferrer">test ZEC</a>.</p>
+          <p class="warning" id="fill-warning" role="status"></p>
           <p class="error" id="fill-error" role="alert"></p>
           <div class="actions">
             <button type="submit" id="fill">Pay with Noir Wallet</button>
@@ -70,6 +75,7 @@
       <section class="step" id="step-open" aria-labelledby="title-open" hidden>
         <h2 id="title-open"><span>4</span> Open the trap</h2>
         <p id="open-summary"></p>
+        <p class="warning" id="open-warning"></p>
         <button type="button" id="open-trap">Encrypt and open the trap</button>
         <ol class="progress" id="open-progress" aria-live="polite"></ol>
       </section>
@@ -77,6 +83,7 @@
       <section aria-labelledby="title-before">
         <h2 id="title-before">Before you open a trap</h2>
         <ul>
+          <li>A partner who changes one digit before it leaks is not found. The bond punishes the one who repeats its version.</li>
           <li>A trap cannot be changed or closed early. Bonds come back after its closing date.</li>
           <li>You know the 24 words too. If you empty the wallet, this site shows it to everybody, but nothing prevents it.</li>
           <li>Only the payment made here is counted. ZEC sent later to the same wallet does not show.</li>
@@ -102,5 +109,6 @@
         <p class="error" id="follow-error" role="alert"></p>
       </section>
     </main>
+    <!-- part: foot -->
   </body>
 </html>

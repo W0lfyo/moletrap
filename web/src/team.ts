@@ -1,11 +1,12 @@
 // The page of a team: write the secret, fill the reward with Noir Wallet, open the trap, follow it.
-import { formatEther, getAddress, isAddress, parseEther, parseEventLogs, type Address } from 'viem';
+import { formatEther, getAddress, isAddress, parseEther, parseEventLogs, parseUnits, type Address } from 'viem';
 
 import { testWalletOf } from '../../scripts/zcash/orchard.ts';
-import { formatOpening, parseLeak, parseOpening } from '../../shared/leak.ts';
+import { formatOpening, parseLeak, parseOpening, parsePrice, parseSupply } from '../../shared/leak.ts';
 import { DEMO, moletrapAbi } from '../../shared/moletrap.ts';
 import { MAX_NAME, writeReward } from '../../shared/reward.ts';
-import { newWords, packPlan, wordsToReward } from '../../shared/secret.ts';
+import { closingProblem, rewardTooHigh, roundNumbers, stakeOf, TEAM_START, ZEC_PRICE, zecToBnb } from '../../shared/rules.ts';
+import { newWords, packPlan, unpackPlan, wordsToReward, type LaunchPlan } from '../../shared/secret.ts';
 import { getPartners, getTrap } from './chain.ts';
 import { checkPayment } from './relay.ts';
 import { showReward } from './reward.ts';
@@ -16,7 +17,7 @@ import { byHand, wordList } from './witness.ts';
 import { encryptPair, zama } from './zama.ts';
 
 type Rules = { name: string; plan: bigint; partners: Address[]; bond: bigint; value: bigint; deadline: bigint };
-type Reward = { words: string; viewingKey: string; address: string; payment?: string; amount?: string };
+type Reward = { words: string; viewingKey: string; address: string; payment?: string; amount?: bigint };
 let wallet: BnbWallet | undefined;
 let rules: Rules | undefined;
 let reward: Reward | undefined;
@@ -32,6 +33,19 @@ function amountOf(text: string, decimals: number): string | undefined {
   return `${match[1]}.${match[2] ?? '0'}`;
 }
 
+const roundWarning = (plan: Partial<LaunchPlan>) => {
+  const names = { price: 'the price', opening: 'the opening', supply: 'the tokens' };
+  const round = roundNumbers(plan).map((part) => names[part]);
+  if (round.length === 0) return '';
+  return `Round ${round.length > 1 ? 'numbers' : 'number'}: ${round.join(', ')}. A partner can guess the exact one from its version, and leak it without being caught. Choose numbers like 0.042371, 1,037,512 or 14:37.`;
+};
+
+/** Test money has no price: this compares the two as if they were real. */
+const rewardWarning = (amount: bigint, bond: bigint) =>
+  rewardTooHigh(amount, bond)
+    ? `With real money, ${zec(amount).replace(' test', '')} would be worth ${Number(formatEther(zecToBnb(amount)))} BNB (1 ZEC was ${ZEC_PRICE.inBnb} BNB on ${ZEC_PRICE.on}): more than half of the bond of ${formatEther(bond)} BNB. A partner could then leak, report itself, and gain. Lower the amount, or raise the bond.`
+    : '';
+
 /** Reads the form, or says in words what is wrong. */
 function readRules(): Rules {
   const name = field('plan-form', 'name').replace(/\s+/g, ' ');
@@ -39,7 +53,7 @@ function readRules(): Rules {
 
   const plan = parseLeak({ price: field('plan-form', 'price'), opening: field('plan-form', 'opening'), supply: field('plan-form', 'supply') });
   if (Array.isArray(plan)) {
-    const names = { price: 'the price (like 0.042)', opening: 'the opening (like 2027-01-20 14:00)', supply: 'the tokens (like 1,000,000)' };
+    const names = { price: 'the price (like 0.042371)', opening: 'the opening (like 2027-03-18 14:37)', supply: 'the tokens (like 1,037,512)' };
     throw new Error(`Please check ${plan.map((part) => names[part]).join(', ')}.`);
   }
 
@@ -54,17 +68,28 @@ function readRules(): Rules {
   if (!bond || !value) throw new Error('Please check the bond and the value of the reward (like 0.0002).');
   if (bond < 2n * value) throw new Error('The bond must be at least twice the value of the reward.');
   // The stake of a report, as the contract computes it. The free relay pays it for the witness.
-  const stake = (10n * BigInt(partners.length) * (bond + value)) / 2n ** 21n + 1n;
-  if (stake > DEMO.bond) {
+  if (stakeOf(partners.length, bond, value) > DEMO.bond) {
     const most = (DEMO.bond * 2n ** 21n) / (10n * BigInt(partners.length));
     throw new Error(`Too high for our free relay: bond and reward together must stay under ${Math.floor(Number(formatEther(most)) * 100) / 100} test BNB.`);
   }
 
   const closing = parseOpening(field('plan-form', 'closing'));
-  if (closing === undefined) throw new Error('Please check the closing date (like 2027-01-31 23:59).');
-  if (closing * 60_000 < Date.now() + 10 * 60_000) throw new Error('The trap must close at least 10 minutes from now.');
+  if (closing === undefined) throw new Error('Please check the closing date (like 2027-03-17 23:59).');
+  const problem = closingProblem(closing, plan.opening);
+  if (problem !== undefined) throw new Error(problem);
   return { name, plan: packPlan(plan), partners, bond, value, deadline: BigInt(closing * 60) };
 }
+
+// As soon as the team leaves a field, before it goes further.
+$('plan-form').addEventListener('change', () => {
+  const [price, opening, supply] = [parsePrice(field('plan-form', 'price')), parseOpening(field('plan-form', 'opening')), parseSupply(field('plan-form', 'supply'))];
+  $('round-warning').textContent = roundWarning({ price, opening, supply });
+});
+function checkAmount() {
+  const amount = amountOf(field('fill-form', 'amount'), 8);
+  $('fill-warning').textContent = amount === undefined ? '' : rewardWarning(parseUnits(amount, 8), rules!.bond);
+}
+$('fill-form').addEventListener('input', checkAmount);
 
 $('plan-form').addEventListener('submit', (event) => {
   event.preventDefault();
@@ -81,6 +106,7 @@ $('plan-form').addEventListener('submit', (event) => {
     reward = { words, ...testWalletOf(words) };
     $('new-words').replaceChildren(wordList(words), copyButton('Copy the 24 words', words));
   }
+  checkAmount();
   if (reward.payment === undefined) show('step-fill');
   else readyToOpen();
 });
@@ -97,7 +123,7 @@ $('fill-form').addEventListener('submit', async (event) => {
   if (!wordsAreKept()) return;
   const amount = amountOf(field('fill-form', 'amount'), 8);
   if (amount === undefined) {
-    $('fill-error').textContent = 'Please check the amount (like 0.01).';
+    $('fill-error').textContent = `Please check the amount (like ${TEAM_START.zec}).`;
     return;
   }
   lockFill(true);
@@ -171,7 +197,7 @@ async function arrived(payment: string) {
     },
     ({ left, block }) => [`${zec(left)} in the reward wallet, block ${block.toLocaleString('en-US')}.`],
   );
-  reward = { ...reward!, payment, amount: zec(state.left) };
+  reward = { ...reward!, payment, amount: BigInt(state.left) };
   $('paid-form').hidden = true;
   lockFill(true);
   readyToOpen();
@@ -182,10 +208,11 @@ $('skip-fill').addEventListener('click', () => {
 });
 
 function readyToOpen() {
-  const { name, partners, bond, deadline } = rules!;
+  const { name, plan, partners, bond, deadline } = rules!;
   $('open-summary').textContent =
     `${name}: ${partners.length} partners, a bond of ${bnb(bond)} each, open until ${formatOpening(Number(deadline) / 60)} UTC. ` +
-    (reward!.amount ? `Reward: ${reward!.amount}.` : 'The reward wallet is empty.');
+    (reward!.amount ? `Reward: ${zec(reward!.amount)}.` : 'The reward wallet is empty.');
+  $('open-warning').textContent = [roundWarning(unpackPlan(plan)), rewardWarning(reward!.amount ?? 0n, bond)].join(' ').trim();
   $<HTMLButtonElement>('open-trap').disabled = false;
   $('open-progress').replaceChildren();
   show('step-open');
@@ -267,7 +294,11 @@ const asked = askedTrap();
 if (asked !== undefined) {
   void followAgain(asked);
 } else {
-  ($<HTMLFormElement>('plan-form').elements.namedItem('closing') as HTMLInputElement).value = formatOpening(Math.floor(Date.now() / 60_000) + 7 * 24 * 60);
+  const start = (form: string, name: string, value: string) => (($<HTMLFormElement>(form).elements.namedItem(name) as HTMLInputElement).value = value);
+  start('plan-form', 'closing', formatOpening(Math.floor(Date.now() / 60_000) + 7 * 24 * 60));
+  start('plan-form', 'bond', TEAM_START.bond);
+  start('plan-form', 'value', TEAM_START.value);
+  start('fill-form', 'amount', TEAM_START.zec);
   askWallet((connected) => {
     wallet = connected;
     show('step-plan');
