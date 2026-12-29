@@ -12,7 +12,7 @@ import { forgetReports, keptReports } from './reports.ts';
 import { showReward } from './reward.ts';
 import { partnerAt } from './scene.ts';
 import { onStage, setStage, stage } from './stage.ts';
-import { $, el, link, step, txLink, zecLink } from './ui.ts';
+import { $, day, el, link, step, txLink, zecLink } from './ui.ts';
 import { clearReport, connectReports, takeZec } from './witness.ts';
 import { encryptPair, readVersion, zama } from './zama.ts';
 
@@ -244,7 +244,7 @@ const recorded: [keyof typeof fullFlow, string][] = [
   ['refundPartner1', 'After the deadline, partner 1 is refunded'],
   ['refundPartner3', 'Partner 3 is refunded'],
 ];
-$('recorded-intro').textContent = `Made on ${fullFlow.date.slice(0, 10)} by a script, on BSC testnet.`;
+$('recorded-intro').textContent = `Made on ${day(fullFlow.date)} by a script, on BSC testnet.`;
 $('recorded').append(
   ...recorded.map(([key, text]) => el('li', {}, txLink((fullFlow[key] as { hash: string }).hash, text))),
 );
@@ -259,7 +259,7 @@ const loop: [string, string, HTMLAnchorElement][] = [
 ];
 $('loop-steps').append(...loop.map(([big, text, proof]) => el('li', {}, el('b', {}, big), el('span', {}, text), proof)));
 $('loop-about').append(
-  `Trap ${zecLoop.trapId}, on ${zecLoop.date}, from this site with Noir Wallet, on test networks. We played every role, and only one partner had locked a bond: the contract had one version to compare. `,
+  `Trap ${zecLoop.trapId}, on ${day(zecLoop.date)}, from this site with Noir Wallet, on test networks. We played every role, and only one partner had locked a bond: the contract had one version to compare. The chains show that the money left, not how the wallet was opened. `,
   link('https://github.com/W0lfyo/moletrap/blob/main/docs/zcash.md#3-the-full-loop-in-one-trap', 'How to check it'),
 );
 

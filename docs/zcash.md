@@ -4,7 +4,7 @@ Everything here is on the Zcash testnet, with test ZEC. ZEC has two jobs: it car
 
 ## 1. The report travels in a ZEC payment
 
-A witness has no BNB, and a free relay must limit its visitors: ours stops at 60 free reports an hour, which a mole could fill. So a witness can pay in ZEC, with 60 more places, and the payment itself is the envelope:
+A witness has no BNB, and a free relay must limit its visitors: ours refuses free ones after 60 reports in an hour, which a mole could fill. Reports paid in ZEC go on up to 120, all counted together, and the payment itself is the envelope:
 
 1. The browser encrypts the leak and the mask with Zama, for the contract and this relay only.
 2. The result fits in the private message of a shielded payment: 363 characters, of 512 allowed. Format: `moletrap1.<trap>.<proof>`, in [`shared/memo.ts`](../shared/memo.ts).
@@ -14,7 +14,7 @@ A witness has no BNB, and a free relay must limit its visitors: ours stops at 60
 | Who | What they learn |
 |---|---|
 | The Zcash chain | That a private payment exists. Not who paid, how much, to whom, or the message |
-| The relay | The amount, the number of the trap, and encrypted values it cannot open. Not the address that paid |
+| The relay | The amount, the number of the trap, and encrypted values it cannot open. Not the Zcash address that paid, but the internet address of the page that asks for the result |
 | The Zcash server that the relay asks | Nothing about our payments: the relay downloads all the private ones |
 
 The relay checks the amount against the commitment written on chain, so a payment that announces more than it holds is ignored. It needs no database: the contract takes a mask once, so a report cannot be sent twice.

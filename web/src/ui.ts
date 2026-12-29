@@ -3,6 +3,9 @@ import { formatUnits } from 'viem';
 
 import { EXPLORER, MOLETRAP } from '../../shared/moletrap.ts';
 
+/** 29 December 2026 */
+export const day = (date: string) => new Date(date).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
+
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 export function el<K extends keyof HTMLElementTagNameMap>(

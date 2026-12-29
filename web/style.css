@@ -244,8 +244,13 @@ footer p:not(.slogan):not(.hint) { display: flex; flex-wrap: wrap; gap: 0 28px; 
 footer p:not(.slogan):not(.hint) a { min-height: 44px; display: flex; align-items: center; }
 .slogan { font-size: clamp(2.6rem, 9.5vw, 9.4rem); font-weight: 800; line-height: 0.95; letter-spacing: -0.05em; }
 
-@media (max-width: 1180px) {
-  [data-step]:has(.tale) nav a:nth-of-type(n + 3) { display: none; }
+@media (max-width: 1260px) {
+  [data-step]:has(.tale) nav { column-gap: 18px; }
+  [data-step]:has(.tale) nav a:last-child { display: none; }
+}
+/* No room for all of them beside the chapters. "I saw a leak" leads to the same page. */
+@media (min-width: 821px) and (max-width: 1080px) {
+  [data-step]:has(.tale) nav a:nth-of-type(2) { display: none; }
 }
 @media (max-width: 1000px) {
   .tale { font-size: 14px; }
@@ -260,7 +265,6 @@ footer p:not(.slogan):not(.hint) a { min-height: 44px; display: flex; align-item
   .hero { padding: 70px 16px 18px; min-height: max(100svh, 600px); }
   .hero:has(.tale) { padding-top: 92px; }
   nav { gap: 0 16px; padding: 8px 16px; font-size: 15px; }
-  [data-step]:has(.tale) nav a:nth-of-type(n + 2) { display: none; }
   .tale { top: 52px; width: calc(100% - 20px); height: 32px; justify-content: space-between; gap: 0; font-size: 13px; }
   .tale li { padding: 4px 9px; text-transform: capitalize; }
   .tale span { display: none; }

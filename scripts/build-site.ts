@@ -28,13 +28,14 @@ const { metafile } = await build({
   // The Zama SDK also supports Node: these imports are never reached in a browser.
   external: ['node:*'],
 });
-// The licences of the libraries inside these files: they ask to come with every copy.
+// The licences of the libraries inside these files, and of the font: they ask to come with every copy.
 const used = new Set(Object.keys(metafile.inputs).flatMap((file) => /^.*node_modules\/(?:@[^/]+\/)?[^/]+/.exec(file) ?? []));
 const licences = [...used].sort().map((folder) => {
   const { name, version, license } = JSON.parse(readFileSync(`${folder}/package.json`, 'utf8'));
   const text = ['LICENSE', 'LICENCE', 'LICENSE.md', 'LICENSE.txt'].map((file) => `${folder}/${file}`).find((file) => existsSync(file));
   return `${name} ${version}: ${license}\n\n${text ? readFileSync(text, 'utf8').trim() : 'No licence file in the package.'}\n`;
 });
+licences.push(`Host Grotesk, the font: OFL-1.1\n\n${readFileSync('web/host-grotesk-OFL.txt', 'utf8').trim()}\n`);
 writeFileSync('dist/licenses.txt', [...new Set(licences)].join(`\n${'-'.repeat(60)}\n\n`));
 console.log('Site built in dist/');
 

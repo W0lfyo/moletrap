@@ -84,10 +84,11 @@
                 <tr><th>The 24 words</th><td>yes</td><td>no</td><td>if first</td><td>no</td><td>no</td></tr>
                 <tr><th>The number of the leaker</th><td>yes</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr>
                 <tr><th>The accounts of all partners, and who paid each bond</th><td>yes</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr>
+                <tr><th>The internet address of the witness (Zama and the public BSC server see it too)</th><td>no</td><td>no</td><td>yes</td><td>yes</td><td>no</td></tr>
                 <tr><th>The name and end of a trap, and the time of each report</th><td>yes</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr>
               </tbody>
             </table>
-            <p class="hint">Everybody gets the exact plan at the public announcement, when it is no longer a secret. If the list of partners is a secret too, each partner needs a new account.</p>
+            <p class="hint">Why would a partner accept? It gets the plan early, close enough to prepare, and its bond comes back unless its version is reported. Everybody gets the exact plan at the public announcement. If the list of partners is a secret too, each partner needs a new account.</p>
           </section>
 
           <section class="box light" aria-labelledby="title-reward">
@@ -133,7 +134,7 @@
                 <li>The viewing key is public and shows where the money goes: the witness needs a new Zcash address.</li>
                 <li>A partner answers for its version, even if someone stole it.</li>
                 <li>The relay, Zama and the public BSC server see the internet address of the witness, even if it pays in ZEC. They can tell which report it sent, not what it says.</li>
-                <li>The relay could keep a ZEC payment and never send its report. It sends 60 free reports an hour at most: a mole with several internet addresses can fill them. Reports paid in ZEC have 60 more places.</li>
+                <li>The relay could keep a ZEC payment and never send its report. In an hour, it refuses free reports after 60, and paid ones after 120, all counted together: a mole with several internet addresses can block the free ones.</li>
                 <li>Secrecy depends on Zama: enough of its key holders together could decrypt everything.</li>
                 <li>Everything runs on test networks. The contract is not audited.</li>
               </ul>

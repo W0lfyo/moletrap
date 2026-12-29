@@ -7,7 +7,7 @@ import { DEMO, moletrapAbi } from '../../shared/moletrap.ts';
 import { MAX_NAME, writeReward } from '../../shared/reward.ts';
 import { closingProblem, CONNECTING_NOIR, noirConnected, rewardTooHigh, roundNumbers, stakeOf, TEAM_START, ZEC_PRICE, zecToBnb } from '../../shared/rules.ts';
 import { newWords, packPlan, unpackPlan, wordsToReward, type LaunchPlan } from '../../shared/secret.ts';
-import { getPartners, getTrap } from './chain.ts';
+import { getPartners, getTrap, isOpen } from './chain.ts';
 import { checkPayment } from './relay.ts';
 import { showReward } from './reward.ts';
 import { askedTrap, bnb, describe } from './trap.ts';
@@ -272,9 +272,17 @@ async function follow(id: number) {
     const address = `${location.origin}/${page}?trap=${id}`;
     return el('p', {}, text, el('br'), el('a', { href: address }, address), ' ', copyButton('Copy', address, 'second small'));
   };
-  $('links').replaceChildren(share('To your partners, to lock their bond and read their version:', 'partner'), share('To everybody, to report a leak:', 'report'));
+  // Once the trap is closed, a link is only useful to a partner whose bond is still locked.
+  const open = isOpen(trap);
+  const links = open
+    ? [share('To your partners, to lock their bond and read their version:', 'partner'), share('To everybody, to report a leak:', 'report')]
+    : partners.some(({ status }) => status === 'posted')
+      ? [share('To your partners, to take their bond back:', 'partner')]
+      : [];
+  $('links-title').hidden = links.length === 0;
+  $('links').replaceChildren(...links);
   $('partners').replaceChildren(
-    ...partners.map(({ number, account, status }) => el('li', {}, `Partner ${number} ${STATUS[status]}. `, el('span', { className: 'number' }, account))),
+    ...partners.map(({ number, account, status }) => el('li', {}, `Partner ${number} ${status === 'missing' && !open ? 'never locked its bond' : STATUS[status]}. `, el('span', { className: 'number' }, account))),
   );
   $('make').hidden = true;
   $('follow').hidden = false;
