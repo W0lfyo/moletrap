@@ -131,7 +131,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .progress .failed { color: var(--pink); font-weight: 600; }
 @keyframes turn { to { transform: rotate(1turn); } }
 [data-step='choose'] #trap-progress, [data-step='found'] .progress, [data-step='nobody'] .progress { font-size: 14.5px; }
-[data-step='choose'] #trap-progress .done:not(:has(a)), [data-step='found'] .progress .done:not(:has(a)), [data-step='nobody'] .progress .done:not(:has(a)) { display: none; }
+[data-step='choose'] #trap-progress .done:not(:has(a)), [data-step='found'] .progress .done:not(:has(a, .keep)), [data-step='nobody'] .progress .done:not(:has(a, .keep)) { display: none; }
 
 /* The answer. */
 .summary { display: grid; gap: 16px; }

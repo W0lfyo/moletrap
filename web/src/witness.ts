@@ -203,7 +203,8 @@ async function payReport(sealed: Report, wallet: Wallet | undefined): Promise<nu
     'report-progress',
     WAITING,
     (say) => arrival(sealed.mask, say),
-    () => ['The relay found a payment, and sent the report inside it to the contract.'],
+    // Stays on screen with the result: it says how the report arrived.
+    () => [el('span', { className: 'keep' }, 'The relay found a payment, and sent the report inside it to the contract.')],
   );
   setStage({ step: 'sending', title: 'Checking blind.' });
   freeze(true);
