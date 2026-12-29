@@ -22,7 +22,7 @@ Everybody gets the exact numbers at the public announcement. **[Try it](https://
 | Confidentiality design | [What stays encrypted and who can decrypt it](#who-can-see-what), [six rules](#six-rules-in-the-contract) |
 | Functionality | The full application on BSC testnet: [the proofs](#check-it) |
 | User experience | A witness needs no wallet. The browser encrypts and decrypts: nobody handles a key |
-| Mainnet readiness | 88 tests, run on GitHub at each change, a verified contract, a [path to mainnet](docs/mainnet.md) |
+| Mainnet readiness | 93 tests, run on GitHub at each change, a verified contract, a [path to mainnet](docs/mainnet.md) |
 
 **Shielded Labs × NoirWallet, Bringing ZEC to BNB Chain**
 

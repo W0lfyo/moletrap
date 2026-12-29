@@ -6,9 +6,10 @@ import { parseEther, parseUnits } from 'viem';
 import { formatPrice, parseOpening } from '../shared/leak.ts';
 import { DEMO, OPEN_TRAP } from '../shared/moletrap.ts';
 import { adviceFor, writeReward } from '../shared/reward.ts';
-import { closingProblem, rewardTooHigh, roundNumbers, stakeOf, TEAM_START, timeForZec } from '../shared/rules.ts';
+import { closingProblem, CONNECTING_NOIR, leftToReport, noirConnected, rewardTooHigh, roundNumbers, stakeOf, TEAM_START, timeForZec } from '../shared/rules.ts';
 import { MARK_RANGE } from '../shared/secret.ts';
 import { openTraps, type Trap } from '../web/src/chain.ts';
+import { connectWallet } from '../web/src/zec.ts';
 
 const minutes = (text: string) => parseOpening(text)!;
 const NOW = minutes('2027-01-05 12:00') * 60_000;
@@ -88,6 +89,57 @@ describe('ZEC on the pages', () => {
     assert.match(adviceFor(DEMO.rewardWallet), /[Ee]mpty: this trap is a demo/);
     assert.doesNotMatch(adviceFor(DEMO.rewardWallet), /Import/);
     assert.match(adviceFor(writeReward({ viewingKey: `uviewtest1${'q'.repeat(60)}`, name: 'Launch' })), /Import/);
+  });
+});
+
+describe('what a report can still do in a trap', () => {
+  it('is nothing once the mole is found and nobody else has a version', () => {
+    // Trap 29, after its report: a witness would pay 0.001 ZEC for nothing.
+    const left = leftToReport(['seized', 'missing']);
+    assert.equal(left.canReport, false);
+    assert.equal(left.rewardGone, true);
+    assert.match(left.text, /partner 1\b.*nothing left to report/);
+  });
+
+  it('is a burned bond without a reward, while another partner has a version', () => {
+    const left = leftToReport(['posted', 'seized', 'posted']);
+    assert.equal(left.canReport, true);
+    assert.equal(left.rewardGone, true);
+    assert.match(left.text, /partner 2\b.*2 other partners.*wins no reward/);
+  });
+
+  it('is everything while no bond is burned, and nothing before the first bond', () => {
+    const open = leftToReport(['posted', 'missing', 'posted']);
+    assert.deepEqual([open.canReport, open.rewardGone], [true, false]);
+    assert.match(open.text, /2 of 3 partners/);
+    const early = leftToReport(['missing', 'missing']);
+    assert.deepEqual([early.canReport, early.rewardGone], [false, false]);
+    assert.match(early.text, /Come back later/);
+  });
+});
+
+describe('accounts that Noir Wallet shares', () => {
+  /** A Noir Wallet whose owner shares this many accounts with the site. */
+  const share = async (count: number) => {
+    const accounts = Array.from({ length: count }, (_, i) => ({ id: `w${i}:0`, label: `Account ${i}`, addresses: { shielded: `utest1${i}` } }));
+    const zcash = { request: async () => ({ shielded: 'utest10', transparent: 'tm0', accounts }) };
+    (globalThis as { window?: unknown }).window = { noirwallet: { isNoirWallet: true, zcash } };
+    try {
+      return await connectWallet();
+    } finally {
+      delete (globalThis as { window?: unknown }).window;
+    }
+  };
+
+  it('are counted, so that the page can say when there are too many', async () => {
+    assert.equal((await share(1))!.accounts, 1);
+    assert.equal((await share(3))!.accounts, 3);
+  });
+
+  it('should be one: the page asks for it before, and warns after', () => {
+    assert.match(CONNECTING_NOIR, /one account only/);
+    assert.match(noirConnected(3), /3 accounts.*disconnect/);
+    assert.doesNotMatch(noirConnected(1), /accounts/);
   });
 });
 

@@ -8,12 +8,16 @@ export async function connectWallet() {
   const provider = await detectProvider(1_500).catch(() => undefined);
   if (provider === undefined) return undefined;
   const wallet = new ZcashClient(provider);
-  const { shielded } = await wallet.connect();
+  const { shielded, accounts } = await wallet.connect();
   // A site cannot change this setting: only the user can.
   if (!shielded?.startsWith('utest')) {
     throw new Error('Noir Wallet is on the main network. Turn on Testnet Mode in its Developer Settings, then try again.');
   }
-  // From the private balance only: a payment from a public address would show who reports.
-  return { pay: (transfer: ZecTransfer) => wallet.sendTransaction({ ...transfer, fundingSource: 'shielded' }) };
+  return {
+    /** How many accounts the user shared with this site. */
+    accounts: accounts.length,
+    // From the private balance only: a payment from a public address would show who reports.
+    pay: (transfer: ZecTransfer) => wallet.sendTransaction({ ...transfer, fundingSource: 'shielded' }),
+  };
 }
 export type Wallet = NonNullable<Awaited<ReturnType<typeof connectWallet>>>;

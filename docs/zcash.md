@@ -8,7 +8,7 @@ A witness has no BNB, and a free relay must limit its visitors. So a witness can
 
 1. The browser encrypts the leak and the mask with Zama, for the contract and this relay only.
 2. The result fits in the private message of a shielded payment: 363 characters, of 512 allowed. Format: `moletrap1.<trap>.<proof>`, in [`shared/memo.ts`](../shared/memo.ts).
-3. The site hands the payment to Noir Wallet, address, amount and message filled in. Without Noir Wallet, it shows the three to copy.
+3. The site hands the payment to Noir Wallet, address, amount and message filled in. It asks the witness to share one account only, and warns if the wallet shares more: a site could link them. Without Noir Wallet, it shows the three to copy.
 4. The relay opens every private payment of the last 150 blocks with its viewing key, and sends the reports it finds to the contract: [`relay/zcash.ts`](../relay/zcash.ts). The contract did not change.
 
 | Who | What they learn |

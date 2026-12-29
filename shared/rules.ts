@@ -1,4 +1,5 @@
 // What the pages check for people, beyond the rules of the contract.
+import type { BOND_STATUS } from './moletrap.ts';
 import type { LaunchPlan } from './secret.ts';
 
 const MINUTE = 60_000;
@@ -21,6 +22,30 @@ export function closingProblem(closing: number, opening: number, now = Date.now(
   if (closing > opening) return 'The trap must close before the opening: after it, a partner who repeats the plan leaks nothing, but would lose its bond.';
   return undefined;
 }
+
+/**
+ * What a report can still do in a trap, from the bonds of its partners. A burned bond means that a right report is settled:
+ * the contract gave the 24 words to the first one, so nobody can win them again.
+ */
+export function leftToReport(bonds: readonly (typeof BOND_STATUS)[number][]): { canReport: boolean; rewardGone: boolean; text: string } {
+  const found = bonds.flatMap((bond, i) => (bond === 'seized' ? [i + 1] : []));
+  const left = bonds.filter((bond) => bond === 'posted').length;
+  const state = { canReport: left > 0, rewardGone: found.length > 0 };
+  if (found.length === 0) {
+    const text = left > 0 ? `${left} of ${bonds.length} partners have a version.` : 'No partner has locked a bond yet, so nobody has a version to leak. Come back later.';
+    return { ...state, text };
+  }
+  const news = `Already found: partner ${found.join(', ')}. The first right report got the reward.`;
+  const rest = left === 1 ? '1 other partner still has a version' : `${left} other partners still have a version`;
+  return { ...state, text: left > 0 ? `${news} ${rest}: a report can burn a bond, but wins no reward.` : `${news} There is nothing left to report here.` };
+}
+
+/** Noir Wallet can share several accounts at once, and warns that a site could then link them. */
+export const CONNECTING_NOIR = 'Connecting Noir Wallet: in its window, choose one account only';
+export const noirConnected = (accounts: number) =>
+  accounts > 1
+    ? `Noir Wallet shared ${accounts} accounts: this page needs only one, and could link them. To share one, refuse the payment, disconnect this site in Noir Wallet, then start again.`
+    : 'Noir Wallet is connected, on the test network.';
 
 /** False in the last 15 minutes of a trap: a ZEC payment takes a few minutes, and one that arrives too late is lost. */
 export const timeForZec = (deadline: number, now = Date.now()) => deadline * 1000 - now > 15 * MINUTE;

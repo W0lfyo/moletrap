@@ -5,7 +5,7 @@ import { testWalletOf } from '../../scripts/zcash/orchard.ts';
 import { formatOpening, parseLeak, parseOpening, parsePrice, parseSupply } from '../../shared/leak.ts';
 import { DEMO, moletrapAbi } from '../../shared/moletrap.ts';
 import { MAX_NAME, writeReward } from '../../shared/reward.ts';
-import { closingProblem, rewardTooHigh, roundNumbers, stakeOf, TEAM_START, ZEC_PRICE, zecToBnb } from '../../shared/rules.ts';
+import { closingProblem, CONNECTING_NOIR, noirConnected, rewardTooHigh, roundNumbers, stakeOf, TEAM_START, ZEC_PRICE, zecToBnb } from '../../shared/rules.ts';
 import { newWords, packPlan, unpackPlan, wordsToReward, type LaunchPlan } from '../../shared/secret.ts';
 import { getPartners, getTrap } from './chain.ts';
 import { checkPayment } from './relay.ts';
@@ -133,9 +133,9 @@ $('fill-form').addEventListener('submit', async (event) => {
     const transfer = { to: reward!.address, amount };
     const noir = await step(
       'fill-progress',
-      'Connecting Noir Wallet: answer in its window',
+      CONNECTING_NOIR,
       async () => (await import('./zec.ts')).connectWallet(),
-      (found) => [found ? 'Noir Wallet is connected, on the test network.' : 'Noir Wallet is not in this browser: pay by hand, from a Zcash testnet wallet.'],
+      (found) => [found ? noirConnected(found.accounts) : 'Noir Wallet is not in this browser: pay by hand, from a Zcash testnet wallet.'],
     );
     if (noir === undefined) {
       $('fill-progress').append(el('li', {}, 'Send this, then give the number of the transaction below:', byHand(transfer)));

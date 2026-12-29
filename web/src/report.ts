@@ -1,33 +1,54 @@
 // The page of a witness: find an open trap, look at its reward, report.
+import { leftToReport } from '../../shared/rules.ts';
 import { isOpen, getPartners, openTraps, type Trap } from './chain.ts';
 import { relayInfo } from './relay.ts';
 import { forgetReports } from './reports.ts';
 import { showReward } from './reward.ts';
 import { closing, findTrap, isDemo, nameOf } from './trap.ts';
 import { $, el, show } from './ui.ts';
-import { clearReport, connectReports, freeze, LOSE_WORDS, takeZec } from './witness.ts';
+import { clearReport, connectReports, freeze, LOSE_WORDS, offerZec, takeZec } from './witness.ts';
 import { zama } from './zama.ts';
 
-let trap: Trap | undefined;
+/** The trap on screen, and what a report can still do there. */
+let shown: Trap | undefined;
+let left: ReturnType<typeof leftToReport> | undefined;
+const news = el('p');
 
 const open = findTrap(async (found) => {
-  trap = found;
+  shown = found;
+  left = undefined;
   clearReport();
   $('step-report').hidden = true;
   $('reward').hidden = false;
   void showReward($('reward'), found.id);
-  const locked = (await getPartners(found)).filter(({ status }) => status !== 'missing').length;
-  const refusal = !isOpen(found)
-    ? 'This trap is closed: it takes no more reports.'
-    : locked === 0
-      ? 'No partner has locked a bond yet, so nobody has a version to leak. Come back later.'
-      : undefined;
-  $('trap-card').append(el('p', refusal ? { className: 'error' } : {}, refusal ?? `${locked} of ${found.partners} partners have a version.`));
-  $('step-report').hidden = refusal !== undefined;
+  const now = await look(found);
+  if (now === undefined) return;
+  $('trap-card').append(news);
+  $('step-report').hidden = !now.canReport;
+  offerZec();
 });
 
+/** Reads the bonds. `leaker` is a partner found a moment ago: the chain may show it a little later. */
+async function look(trap: Trap, leaker = 0) {
+  const bonds = (await getPartners(trap)).map(({ number, status }) => (number === leaker ? 'seized' : status));
+  // The visitor may have opened another trap in the meantime.
+  if (shown?.id !== trap.id) return undefined;
+  left = leftToReport(bonds);
+  if (!isOpen(trap)) left = { ...left, canReport: false, text: 'This trap is closed: it takes no more reports.' };
+  news.textContent = left.text;
+  news.className = left.canReport ? '' : 'error';
+  $('report-form').hidden = !left.canReport;
+  return left;
+}
+
 connectReports({
-  trap: () => trap,
+  trap: () => (shown && left?.canReport ? { ...shown, rewardGone: left.rewardGone } : undefined),
+  refresh: async (trapId, leaker) => {
+    if (shown?.id !== trapId) return;
+    await look(shown, leaker);
+    // Nothing left to report, and no answer on screen: say why the form is gone.
+    if (!left?.canReport && leaker === undefined) show('trap-card');
+  },
   buttons: (words) => {
     const forget = el('button', { type: 'button', className: 'second' }, 'Delete the trace of my reports');
     forget.addEventListener('click', () => {
@@ -35,7 +56,7 @@ connectReports({
       forgetReports();
       clearReport();
       $('step-kept').hidden = true;
-      show('report-form');
+      if (left?.canReport) show('report-form');
     });
     return [forget];
   },

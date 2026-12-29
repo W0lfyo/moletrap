@@ -142,7 +142,7 @@ async function leakFrom(partner: number) {
 
 // Step 3. The visitor becomes the witness.
 connectReports({
-  trap: () => trap && { ...trap, bond: DEMO.bond, text: DEMO.rewardWallet },
+  trap: () => trap && { ...trap, bond: DEMO.bond, text: DEMO.rewardWallet, rewardGone: found },
   more: (leaker, words) => {
     if (leaker === 0) return found ? [] : [el('p', {}, 'The mole is still hidden.')];
     // Without a mole on screen, this is the answer to an older report.

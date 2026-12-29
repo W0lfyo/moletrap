@@ -5,20 +5,23 @@ import { parseLeak } from '../../shared/leak.ts';
 import { reportToMemo, type Report } from '../../shared/memo.ts';
 import { ZCASH } from '../../shared/moletrap.ts';
 import { adviceFor } from '../../shared/reward.ts';
-import { timeForZec } from '../../shared/rules.ts';
+import { CONNECTING_NOIR, noirConnected, timeForZec } from '../../shared/rules.ts';
 import { newMask, packPlan, rewardToWords, type LaunchPlan } from '../../shared/secret.ts';
 import { findReport, getTrap, type Trap } from './chain.ts';
 import { collectPayments, relayInfo, sendReport, settleReport } from './relay.ts';
 import { forgetReports, keepReport, keptReports, type KeptReport } from './reports.ts';
 import { bnb } from './trap.ts';
-import { $, copyButton, el, show, step, txLink, zecLink } from './ui.ts';
+import { $, copyButton, el, messageOf, show, step, txLink, zecLink } from './ui.ts';
 import { encryptPair, readReport } from './zama.ts';
 import type { Wallet } from './zec.ts';
 
-type Target = Pick<Trap, 'id' | 'bond' | 'deadline' | 'text'>;
+/** Once the reward is gone, the page no longer offers to pay for a report. */
+type Target = Pick<Trap, 'id' | 'bond' | 'deadline' | 'text'> & { rewardGone: boolean };
 export type WitnessPage = {
-  /** The trap that the next report is about, once there is one. */
+  /** The trap that the next report is about, once there is one that takes reports. */
   trap: () => Target | undefined;
+  /** Reads this trap again before a report, and after a right one, which found the partner `leaker`. */
+  refresh?: (trapId: number, leaker?: number) => Promise<void>;
   /** More lines under a result: `leaker` is 0 when the report names nobody. */
   more?: (leaker: number, words: string | undefined) => Node[];
   /** The buttons under a result. */
@@ -43,7 +46,7 @@ export const freeze = (disabled: boolean) => {
 };
 
 /** Shows the button that pays in ZEC, while the relay takes payments and one still has time to arrive. */
-let offerZec = () => {};
+export let offerZec = () => {};
 let relayTakesZec = false;
 export function takeZec(zcash: boolean) {
   relayTakesZec = zcash;
@@ -62,7 +65,7 @@ export function clearReport() {
 export function connectReports(page: WitnessPage) {
   offerZec = () => {
     const trap = page.trap();
-    $('zec-choice').hidden = !relayTakesZec || trap === undefined || !timeForZec(trap.deadline);
+    $('zec-choice').hidden = !relayTakesZec || trap === undefined || trap.rewardGone || !timeForZec(trap.deadline);
   };
   setInterval(() => offerZec(), 20_000);
   $('report-form').addEventListener('submit', async (event) => {
@@ -79,9 +82,25 @@ export function connectReports(page: WitnessPage) {
       return;
     }
     $('form-error').textContent = '';
-    const trap = page.trap()!;
     const inZec = event.submitter?.id === 'pay-report';
     clearReport();
+    freeze(true);
+    // The mole may have been found since this page was opened.
+    try {
+      await page.refresh?.(page.trap()!.id);
+    } catch (error) {
+      $('form-error').textContent = messageOf(error);
+      return;
+    } finally {
+      freeze(false);
+      offerZec();
+    }
+    const trap = page.trap();
+    if (trap === undefined) return;
+    if (inZec && trap.rewardGone) {
+      $('form-error').textContent = 'The reward has just gone to another witness. Do not pay: you can still report for free.';
+      return;
+    }
     if (inZec && !timeForZec(trap.deadline)) {
       $('form-error').textContent = 'This trap closes in less than 15 minutes. A ZEC payment could arrive too late, and be lost: report for free instead.';
       return;
@@ -113,9 +132,9 @@ async function report(page: WitnessPage, trap: Target, leak: LaunchPlan, inZec: 
   const wallet = inZec
     ? await step(
         'report-progress',
-        'Connecting Noir Wallet: answer in its window',
+        CONNECTING_NOIR,
         async () => (await import('./zec.ts')).connectWallet(),
-        (found) => [found ? 'Noir Wallet is connected, on the test network.' : 'Noir Wallet is not in this browser: you will pay by hand.'],
+        (found) => [found ? noirConnected(found.accounts) : 'Noir Wallet is not in this browser: you will pay by hand.'],
       )
     : undefined;
   const input = await step('report-progress', 'Encrypting your report', () => encryptPair(relay, packPlan(leak), mask));
@@ -137,6 +156,8 @@ async function report(page: WitnessPage, trap: Target, leak: LaunchPlan, inZec: 
   const words = rewardToWords(result.maskedAnswer ^ mask);
   const shown = resultOf(page, { ...result, text: trap.text }, words, 'pending', trap.bond);
   showResults(page, [shown], words);
+  if (result.leaker !== 0) await page.refresh?.(trap.id, result.leaker).catch(() => undefined);
+  offerZec();
   try {
     const { seizedFrom } = await step(
       'report-progress',
