@@ -8,7 +8,7 @@ import { adviceFor } from '../../shared/reward.ts';
 import { CONNECTING_NOIR, noirConnected, timeForZec } from '../../shared/rules.ts';
 import { newMask, packPlan, rewardToWords, type LaunchPlan } from '../../shared/secret.ts';
 import { findReport, getTrap, type Trap } from './chain.ts';
-import { collectPayments, relayInfo, sendReport, settleReport } from './relay.ts';
+import { collectPayments, payInPractice, relayInfo, sendReport, settleReport, type RelayInfo } from './relay.ts';
 import { forgetReports, keepReport, keptReports, type KeptReport } from './reports.ts';
 import { bnb } from './trap.ts';
 import { setStage, stage } from './stage.ts';
@@ -29,7 +29,13 @@ export type WitnessPage = {
   answered?: (leaker: number) => void;
   /** The buttons under a result. */
   buttons: (leaker: number, words: string | undefined) => Node[];
+  /** True in the demo: our practice wallet can pay for the visitor. */
+  practice?: boolean;
 };
+
+/** How a report leaves: through the relay, or inside a ZEC payment, from the wallet of the witness or from ours. */
+type Way = 'free' | 'own' | 'practice';
+const WAYS: Record<string, Way> = { 'pay-report': 'own', 'pay-practice': 'practice' };
 
 export const LOSE_WORDS = 'Delete the mask of your report? If it won the 24 words, nobody can ever read them again.';
 
@@ -45,18 +51,14 @@ type News = keyof typeof BOND_NEWS;
 /** Goes up with each report: a new one ends the wait for the payment of the last one. */
 let attempt = 0;
 export const freeze = (disabled: boolean) => {
-  for (const id of ['send-report', 'pay-report']) $<HTMLButtonElement>(id).disabled = disabled;
+  for (const id of ['send-report', 'pay-practice', 'pay-report']) $<HTMLButtonElement>(id).disabled = disabled;
 };
 
-const offered = (zcash: boolean) => {
-  for (const id of ['pay-report', 'zec-why']) $(id).hidden = !zcash;
-};
-
-/** Shows the button that pays in ZEC, while the relay takes payments and one still has time to arrive. */
+/** Shows the buttons that pay in ZEC, while the relay takes payments and one still has time to arrive. */
 export let offerZec = () => {};
-let relayTakesZec = false;
-export function takeZec(zcash: boolean) {
-  relayTakesZec = zcash;
+let ways = { zcash: false, practice: false };
+export function takeZec({ zcash, practice }: Pick<RelayInfo, 'zcash' | 'practice'>) {
+  ways = { zcash, practice };
   offerZec();
 }
 
@@ -73,7 +75,11 @@ export function clearReport() {
 export function connectReports(page: WitnessPage) {
   offerZec = () => {
     const trap = page.trap();
-    offered(relayTakesZec && trap !== undefined && !trap.rewardGone && timeForZec(trap.deadline));
+    const zcash = ways.zcash && trap !== undefined && !trap.rewardGone && timeForZec(trap.deadline);
+    const practice = zcash && ways.practice && page.practice === true;
+    for (const id of ['pay-report', 'zec-why']) $(id).hidden = !zcash;
+    for (const id of ['pay-practice', 'practice-why']) $(id).hidden = !practice;
+    $('pay-report').textContent = practice ? 'Pay with my Noir Wallet' : 'Report with a ZEC payment';
   };
   setInterval(() => offerZec(), 20_000);
   $('report-form').addEventListener('submit', async (event) => {
@@ -90,7 +96,8 @@ export function connectReports(page: WitnessPage) {
       return;
     }
     $('form-error').textContent = '';
-    const inZec = event.submitter?.id === 'pay-report';
+    const way = WAYS[event.submitter?.id ?? ''] ?? 'free';
+    const inZec = way !== 'free';
     clearReport();
     freeze(true);
     // The mole may have been found since this page was opened.
@@ -116,7 +123,7 @@ export function connectReports(page: WitnessPage) {
     const mine = attempt;
     freeze(true);
     try {
-      await report(page, trap, leak, inZec);
+      await report(page, trap, leak, way);
     } catch {
       // The failed step is already on screen.
       if (mine === attempt) page.ask();
@@ -134,11 +141,11 @@ export function connectReports(page: WitnessPage) {
 }
 
 /** The witness encrypts the leak with a new mask. The relay sends it without being able to read it. */
-async function report(page: WitnessPage, trap: Target, leak: LaunchPlan, inZec: boolean) {
+async function report(page: WitnessPage, trap: Target, leak: LaunchPlan, way: Way) {
   setStage({ step: 'sending', title: 'Checking blind.', written: [] });
   const mask = newMask();
   const { relay } = await relayInfo();
-  const wallet = inZec
+  const wallet = way === 'own'
     ? await step(
         'report-progress',
         CONNECTING_NOIR,
@@ -148,10 +155,10 @@ async function report(page: WitnessPage, trap: Target, leak: LaunchPlan, inZec: 
     : undefined;
   const input = await step('report-progress', 'Encrypting your report', () => encryptPair(relay, packPlan(leak), mask));
   // Only this mask opens the answer. Kept before sending, so closing the page never loses the reward.
-  keepReport({ trapId: trap.id, mask: toHex(mask, { size: 32 }), maskHandle: input.second, paidInZec: inZec });
+  keepReport({ trapId: trap.id, mask: toHex(mask, { size: 32 }), maskHandle: input.second, paidInZec: way !== 'free' });
   const sealed = { trapId: trap.id, leak: input.first, mask: input.second, proof: input.proof };
-  const reportId = inZec
-    ? await payReport(sealed, wallet)
+  const reportId = way !== 'free'
+    ? await payReport(sealed, way, wallet)
     : await step(
         'report-progress',
         'The relay sends it and pays the gas',
@@ -182,9 +189,16 @@ async function report(page: WitnessPage, trap: Target, leak: LaunchPlan, inZec: 
 }
 
 /** The other way: the encrypted report travels in the private message of a Zcash payment. The relay finds it there. */
-async function payReport(sealed: Report, wallet: Wallet | undefined): Promise<number> {
+async function payReport(sealed: Report, way: Way, wallet: Wallet | undefined): Promise<number> {
   const transfer = { to: ZCASH.address, amount: formatUnits(ZCASH.price, 8), memo: reportToMemo(sealed) };
-  if (wallet) {
+  if (way === 'practice') {
+    await step(
+      'report-progress',
+      `Our practice wallet pays ${transfer.amount} test ZEC with your report inside, in less than a minute`,
+      () => payInPractice(sealed),
+      ({ payment }) => ['Paid by our practice wallet, with your report inside: ', zecLink(payment)],
+    );
+  } else if (wallet) {
     await step(
       'report-progress',
       `Paying ${transfer.amount} test ZEC with your report inside: confirm in Noir Wallet`,
@@ -197,7 +211,7 @@ async function payReport(sealed: Report, wallet: Wallet | undefined): Promise<nu
     );
   }
   // The wait is long: the witness can change its mind and report without paying.
-  setStage({ step: 'waiting', title: wallet ? 'On its way.' : 'Your turn to pay.', written: [] });
+  setStage({ step: 'waiting', title: wallet || way === 'practice' ? 'On its way.' : 'Your turn to pay.', written: [] });
   freeze(false);
   const reportId = await step(
     'report-progress',

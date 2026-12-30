@@ -100,6 +100,6 @@ async function listTraps() {
 }
 listTraps().catch(() => undefined);
 
-relayInfo().then(({ zcash }) => takeZec(zcash), () => undefined);
+relayInfo().then(takeZec, () => undefined);
 // Zama takes a second or two to load: start early. If it fails, the report tries again.
 zama().catch(() => undefined);

@@ -15,13 +15,18 @@ async function call<T>(path: string, body?: object): Promise<T> {
   return answer;
 }
 
-export const relayInfo = () => call<{ relay: Address; contract: Address; zcash: boolean }>('/api/relay');
+export type RelayInfo = { relay: Address; contract: Address; zcash: boolean; practice: boolean };
+export const relayInfo = () => call<RelayInfo>('/api/relay');
 
 export const openTrap = (body: { partners: Address[]; secret: Hex; reward: Hex; proof: Hex }) =>
   call<{ trapId: number; created: Hex; bonds: Hex[] }>('/api/trap', body);
 
 export const sendReport = (body: { trapId: number; leak: Hex; mask: Hex; proof: Hex }) =>
   call<{ reportId: number; hash: Hex }>('/api/report', body);
+
+/** In the demo, the server pays in test ZEC for a visitor without a Zcash wallet. Gives the Zcash transaction. */
+export const payInPractice = (body: { trapId: number; leak: Hex; mask: Hex; proof: Hex }) =>
+  call<{ payment: string }>('/api/practice', body);
 
 /** Asks the relay to look for new Zcash payments. It does not say which one is ours, but `settleReport` then does. */
 export const collectPayments = () => call<{ sent: number }>('/api/zcash', {});

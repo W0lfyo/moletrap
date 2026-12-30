@@ -16,15 +16,17 @@ import {
   toFunctionSelector,
   type AbiEvent,
   type AbiFunction,
+  type Address,
   type Hex,
 } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 
 import { createRelay } from '../relay/handler.ts';
+import type { PayInPractice } from '../relay/practice.ts';
 import type { ZecPayment } from '../relay/zcash.ts';
 import { NotInBlock } from '../scripts/zcash/lightwalletd.ts';
 import { WrongReward, type Filled } from '../scripts/zcash/reward.ts';
-import { reportToMemo } from '../shared/memo.ts';
+import { memoToReport, reportToMemo } from '../shared/memo.ts';
 import { FUNDED_BY_HAND, MOLETRAP, moletrapAbi, ZCASH } from '../shared/moletrap.ts';
 import { writeReward, type RewardState } from '../shared/reward.ts';
 import real from './zcash-coins.json' with { type: 'json' };
@@ -93,16 +95,25 @@ describe('relay, limits of the demo account', () => {
   };
 
   const report = { trapId: 39, leak: HANDLE, mask: HANDLE, proof: '0x01' };
-  type Network = { balance: bigint; deadlineIn: number; reports?: number };
+  /** What a network answers before a call that would succeed. */
+  const ACCEPTS: Record<string, object | string> = {
+    eth_chainId: '0x61',
+    eth_getTransactionCount: '0x1',
+    eth_getBlockByNumber: { number: '0xf4240', hash: HANDLE, timestamp: '0x1', gasLimit: '0x1', gasUsed: '0x0', transactions: [] },
+    eth_estimateGas: '0x5208',
+  };
+  /** `accepts`: the contract would take a report. `owner`: who opened the trap, the relay itself in the demo. */
+  type Network = { balance: bigint; deadlineIn: number; reports?: number; accepts?: boolean; owner?: Address };
   const openTrap = (network: Network, visitors?: string[]) => ask('/api/trap', trap, network, visitors);
   const sendReport = (network: Network, visitors?: string[]) => ask('/api/report', report, network, visitors);
 
-  async function ask(path: string, body: object, network: Network, visitors = ['visitor'], between = () => {}, payments?: ZecPayment[]) {
+  async function ask(path: string, body: object, network: Network, visitors = ['visitor'], between = () => {}, payments?: ZecPayment[], pay?: PayInPractice) {
     const asked: (bigint | string)[] = [];
     const answer = (method: string, params: [{ data: Hex; topics: Hex[]; fromBlock: Hex; toBlock: Hex }]) => {
       if (method === 'eth_getBalance') return `0x${network.balance.toString(16)}`;
       if (method === 'eth_gasPrice') return '0x5f5e100';
       if (method === 'eth_blockNumber') return '0xf4240';
+      if (network.accepts && method in ACCEPTS) return ACCEPTS[method];
       if (method === 'eth_getLogs') {
         // Only the reports sent by this relay, over an hour of blocks.
         const topics = encodeEventTopics({ abi: moletrapAbi, eventName: 'LeakReported', args: { relay: team } });
@@ -128,7 +139,7 @@ describe('relay, limits of the demo account', () => {
       return encodeFunctionResult({
         abi: moletrapAbi,
         functionName: 'getTrap',
-        result: [team, deadline, 1n, 1n, 0n, 3n, ''],
+        result: [network.owner ?? team, deadline, 1n, 1n, 0n, 3n, ''],
       });
     };
     const server = createServer(async (request, response) => {
@@ -136,19 +147,20 @@ describe('relay, limits of the demo account', () => {
       for await (const part of request) text += part;
       const { id, method, params } = JSON.parse(text);
       const result = answer(method, params);
-      const body = result ? { result } : { error: { code: 3, message: 'execution reverted' } };
+      const body = result ? { result } : { error: network.accepts ? { code: -32601, message: 'method not found' } : { code: 3, message: 'execution reverted' } };
       response.setHeader('content-type', 'application/json').end(JSON.stringify({ jsonrpc: '2.0', id, ...body }));
     });
     await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
     try {
       const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-      const relay = createRelay({ RELAY_PRIVATE_KEY: key, BSC_TESTNET_RPC_URL: url }, payments && (async () => payments));
+      const relay = createRelay({ RELAY_PRIVATE_KEY: key, BSC_TESTNET_RPC_URL: url }, payments && (async () => payments), undefined, pay);
       let response!: Response;
       for (const visitor of visitors) {
         response = await relay(post(path, body), visitor);
         between();
       }
-      return { status: response.status, error: ((await response.json()) as { error: string }).error, asked };
+      const answer = (await response.json()) as { error: string; payment?: string };
+      return { status: response.status, ...answer, asked };
     } finally {
       server.closeAllConnections();
       server.close();
@@ -201,9 +213,11 @@ describe('relay, limits of the demo account', () => {
     assert.equal((await ask('/api/report', report, network, visitors, minute)).status, 400);
   });
 
+  /** As long as a real one, and for the values of `report`. */
+  const proof = `0x0203${HANDLE.slice(2).repeat(2)}${'22'.repeat(196)}` as Hex;
+
   /** A payment with a report for this trap, as the relay reads it. */
   function payment(trapId: number, amount = ZCASH.price, text?: string): ZecPayment {
-    const proof = `0x0203${HANDLE.slice(2).repeat(2)}${'22'.repeat(196)}` as Hex;
     const memo = new Uint8Array(512);
     memo.set(new TextEncoder().encode(text ?? reportToMemo({ trapId, leak: HANDLE as Hex, mask: HANDLE as Hex, proof })));
     return { id: `payment ${trapId}`, amount, memo };
@@ -231,6 +245,62 @@ describe('relay, limits of the demo account', () => {
     const answer = await ask('/api/zcash', {}, network, ['a', 'b'], undefined, [payment(3)]);
     const count = 'reports of the last hour';
     assert.deepEqual(answer.asked, [3n, count, 3n, count]);
+  });
+
+  const demo = { balance: 10n ** 18n, deadlineIn: 3_600, accepts: true };
+  /** Asks the practice wallet to pay, and lists what it paid. */
+  async function practice(network: Network, visitors = ['visitor'], fails = false) {
+    const paid: { memo: string; turn: number }[] = [];
+    const pay = async (memo: string, turn: number) => {
+      if (fails) throw new Error('empty');
+      paid.push({ memo, turn });
+      return 'a Zcash transaction';
+    };
+    return { ...(await ask('/api/practice', { ...report, proof }, network, visitors, undefined, [], pay)), paid };
+  }
+
+  it('pays in practice ZEC for a visitor of the demo, with the report inside the payment', async () => {
+    const { status, payment, paid, asked } = await practice(demo);
+    assert.equal(status, 200);
+    assert.equal(payment, 'a Zcash transaction');
+    assert.deepEqual(paid.map(({ memo }) => memoToReport(new TextEncoder().encode(memo))), [{ ...report, proof }]);
+    assert.deepEqual(paid.map(({ turn }) => turn), [39]);
+    // Nothing is sent to the contract: only the payment, once on the Zcash chain, can bring the report.
+    assert.deepEqual(asked, [39n, 'reports of the last hour']);
+  });
+
+  it('never spends practice ZEC outside the demo, too late, or for a report that cannot arrive', async () => {
+    const stranger = privateKeyToAccount(generatePrivateKey()).address;
+    const refusals: [Network, number, RegExp][] = [
+      [{ ...demo, owner: stranger }, 400, /only pays for the traps of the demo/],
+      [{ ...demo, deadlineIn: 14 * 60 }, 400, /only pays for the traps of the demo/],
+      [{ ...demo, accepts: false }, 400, /The contract refuses this/],
+      // The places above 60 stay for the witnesses who pay themselves.
+      [{ ...demo, reports: 60 }, 503, /Too many reports this hour/],
+    ];
+    for (const [network, status, message] of refusals) {
+      const answer = await practice(network);
+      assert.equal(answer.status, status);
+      assert.match(answer.error, message);
+      assert.deepEqual(answer.paid, []);
+    }
+  });
+
+  it('pays three times an hour for a visitor, without blocking the others', async () => {
+    const greedy = Array.from({ length: 4 }, () => 'greedy');
+    const fourth = await practice(demo, greedy);
+    assert.equal(fourth.status, 429);
+    assert.equal(fourth.paid.length, 3);
+    assert.equal((await practice(demo, [...greedy, 'calm'])).status, 200);
+  });
+
+  it('proposes the free way when the practice wallet is empty, or missing', async () => {
+    const empty = await practice(demo, undefined, true);
+    assert.equal(empty.status, 503);
+    assert.match(empty.error, /Report for free instead/);
+    const missing = await ask('/api/practice', { ...report, proof }, demo, undefined, undefined, []);
+    assert.equal(missing.status, 503);
+    assert.match(missing.error, /no practice wallet/);
   });
 
   it('keeps a reserve for the traps already open', async () => {

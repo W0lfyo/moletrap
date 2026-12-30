@@ -17,12 +17,14 @@
     "full-flow": "hardhat run scripts/bsc-testnet/full-flow.ts --network bscTestnet",
     "funded-run": "hardhat run scripts/bsc-testnet/funded-run.ts --network bscTestnet",
     "check-zec": "node scripts/check-zec.ts",
+    "practice-wallet": "node scripts/practice-wallet.ts",
     "refund-demo": "hardhat run scripts/bsc-testnet/refund-demo.ts --network bscTestnet"
   },
   "dependencies": {
     "@fhevm/solidity": "0.14.9",
     "@noir-wallet/sdk": "2.2.1",
     "@scure/bip39": "1.6.0",
+    "@zcashlabs/zcash.js": "2.0.1",
     "encrypted-types": "0.0.4"
   },
   "devDependencies": {

@@ -50,13 +50,13 @@ $('set-trap').addEventListener('click', async () => {
   });
   try {
     const keys = Array.from({ length: DEMO.partners }, () => privateKeyToAccount(generatePrivateKey()));
-    const { relay, zcash } = await step('trap-progress', 'Loading Zama in your browser', async () => {
+    const info = await step('trap-progress', 'Loading Zama in your browser', async () => {
       const [info] = await Promise.all([relayInfo(), zama()]);
       return info;
     });
-    takeZec(zcash);
+    takeZec(info);
     const input = await step('trap-progress', 'Encrypting the plan and the 24 words', () =>
-      encryptPair(relay, packPlan(PLAN), wordsToReward(newWords())),
+      encryptPair(info.relay, packPlan(PLAN), wordsToReward(newWords())),
     );
     const deadline = Math.floor(Date.now() / 1000) + DEMO.secondsOpen;
     const opened = await step(
@@ -185,6 +185,7 @@ function askWitness() {
 connectReports({
   trap: () => trap && { ...trap, bond: DEMO.bond, text: DEMO.rewardWallet, rewardGone: found },
   ask: askWitness,
+  practice: true,
   answered: (leaker) => (found ||= leaker > 0),
   buttons: (leaker) => {
     const button = (text: string, action: () => void) => {

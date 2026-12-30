@@ -31,7 +31,7 @@
               <button type="button" id="set-trap">Set the trap</button>
               <a class="button second" href="/report">I saw a leak</a>
             </div>
-            <p class="hint">Encrypted with Zama on BNB Chain, paid in Zcash. One try takes a minute, with test money and no wallet. Not audited. <a href="#loop">See a full run in ZEC</a></p>
+            <p class="hint">Encrypted with Zama on BNB Chain, paid in Zcash. One try takes a minute, or four with a real payment in test ZEC. No wallet needed. Not audited. <a href="#loop">See a full run in ZEC</a></p>
     <!-- part: kept -->
           </div>
 
@@ -64,6 +64,24 @@
         </p>
 
         <div class="grid">
+          <section class="box full" id="before" aria-labelledby="title-before">
+            <h2 id="title-before">Marked copies and a tip have already worked.</h2>
+            <p>
+              April 2026: the names and addresses of close to three million voters of Alberta, Canada, are in an online database. The
+              election agency hides fake names in every copy of its list. An anonymous tip comes on a Monday. On Thursday, the
+              agency says whose copy it was.
+            </p>
+            <p>
+              That took no blockchain. Moletrap brings the idea to token launches, and adds two things: the mole loses a bond, and the
+              witness is paid.
+            </p>
+            <p class="hint">
+              Such a mark names who received the copy, not who passed it on. Sources:
+              <a href="https://www.elections.ab.ca/resources/media/news-releases/update-unauthorized-use-of-list-of-electors/" target="_blank" rel="noreferrer">Elections Alberta</a>,
+              <a href="https://globalnews.ca/news/11823997/alberta-elector-list-breach/" target="_blank" rel="noreferrer">Global News</a>.
+            </p>
+          </section>
+
           <section class="box full" id="loop" aria-labelledby="title-loop">
             <h2 id="title-loop">One trap, in test ZEC from end to end.</h2>
             <ol class="loop" id="loop-steps"></ol>
@@ -145,6 +163,7 @@
                 <li><b>Real:</b> encryption, random numbers, comparison, bonds, transactions. Contract on BSC testnet.</li>
                 <li><b>Played by you:</b> the partners and the leak, with accounts made in your browser.</li>
                 <li><b>One server account</b> plays the team, pays the three bonds, and relays the reports.</li>
+                <li><b>The ZEC payment is real, in test ZEC,</b> from a practice wallet of ours to our relay, which must find it on the Zcash chain. With your own wallet, our server would not know which payment is yours before you ask for the result.</li>
                 <li><b>The 24 words are valid, but their Zcash wallet is empty.</b></li>
               </ul>
             </details>

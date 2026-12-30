@@ -17,11 +17,13 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { bscTestnet } from 'viem/chains';
 import { createNonceManager, jsonRpc } from 'viem/nonce';
 
-import { memoToReport, type Report } from '../shared/memo.ts';
+import { memoToReport, reportToMemo, type Report } from '../shared/memo.ts';
 import { NotInBlock } from '../scripts/zcash/lightwalletd.ts';
 import { rewardReader, WrongReward, type Filled } from '../scripts/zcash/reward.ts';
 import { DEMO, FUNDED_BY_HAND, MOLETRAP, moletrapAbi, ZCASH } from '../shared/moletrap.ts';
 import { readRewardText, type RewardState } from '../shared/reward.ts';
+import { timeForZec } from '../shared/rules.ts';
+import { practiceWallet, type PayInPractice } from './practice.ts';
 import { zecPayments, type ZecPayment } from './zcash.ts';
 
 /** The usual price is 0.1 gwei. Above ten times that, the relay waits rather than empty its account. */
@@ -43,6 +45,8 @@ const REPORTS_PER_VISITOR = 15;
 const REPORTS_PER_HOUR = 60;
 /** Free reports stop at 60: a mole could fill the hour with them. The places above are for reports paid in ZEC. */
 const REPORTS_PER_HOUR_WITH_PAID = 120;
+/** The practice wallet holds little: about a hundred payments. */
+const PRACTICE_PER_VISITOR = 3;
 /** BSC testnet makes a block every 0.45 second. Its public servers search 10,000 blocks at most. */
 const BLOCKS_PER_HOUR = 8_000n;
 
@@ -55,6 +59,7 @@ export type RelayEnv = {
   BSC_TESTNET_RPC_URL?: string;
   RELAY_RESERVE_WEI?: string;
   ZEC_RELAY_VIEWING_KEY?: string;
+  ZEC_PRACTICE_WORDS?: string;
 };
 
 class Refused extends Error {
@@ -65,11 +70,15 @@ class Refused extends Error {
   }
 }
 
-/** `payments` lists what the relay received in ZEC, and `look` reads a reward. Only the tests give their own. */
+/**
+ * `payments` lists what the relay received in ZEC, `look` reads a reward, and `payInPractice` pays for a visitor of the demo.
+ * Only the tests give their own.
+ */
 export function createRelay(
   env: RelayEnv,
   payments = env.ZEC_RELAY_VIEWING_KEY ? listPayments(env.ZEC_RELAY_VIEWING_KEY) : undefined,
   look: (wallet: Filled, most?: number) => () => Promise<RewardState> = rewardReader,
+  payInPractice: PayInPractice | undefined = env.ZEC_PRACTICE_WORDS ? practiceWallet(env.ZEC_PRACTICE_WORDS) : undefined,
 ) {
   const chain = bscTestnet;
   const transport = fallback([
@@ -85,6 +94,7 @@ export function createRelay(
   const looks = new Map<string, number[]>();
   const opened = new Map<string, number[]>();
   const reported = new Map<string, number[]>();
+  const practiced = new Map<string, number[]>();
 
   function wallet() {
     if (account === undefined) throw new Refused(503, 'This relay has no account.');
@@ -97,22 +107,23 @@ export function createRelay(
     return price;
   }
 
+  type Call = { functionName: 'createTrap' | 'postBond' | 'reportLeak' | 'settle'; args: readonly unknown[]; value?: bigint };
+  const requestOf = (call: Call) =>
+    ({ ...contract, ...call, account: wallet().account }) as Parameters<typeof publicClient.estimateContractGas>[0];
+
+  /** The gas of a call. Asks the contract for free: it throws when the call would fail. */
+  const gasOf = (call: Call) =>
+    publicClient.estimateContractGas(requestOf(call)).catch((error: Error) => {
+      const reason = /custom error '(\w+)|Error: (\w+)\(/.exec(error.message);
+      if (reason === null && !/revert/i.test(error.message)) throw error;
+      throw new Refused(400, `The contract refuses this: ${reason?.[1] ?? reason?.[2] ?? 'invalid values'}.`);
+    });
+
   /** Checks the call for free, sends it, then waits for its block. A call that would fail never costs anything. */
-  async function send(call: {
-    functionName: 'createTrap' | 'postBond' | 'reportLeak' | 'settle';
-    args: readonly unknown[];
-    value?: bigint;
-  }, tries = TRIES): Promise<TransactionReceipt> {
-    const { account, client } = wallet();
-    const request = { ...contract, ...call, account } as Parameters<typeof publicClient.estimateContractGas>[0];
-    const [price, gas] = await Promise.all([
-      gasPrice(),
-      publicClient.estimateContractGas(request).catch((error: Error) => {
-        const reason = /custom error '(\w+)|Error: (\w+)\(/.exec(error.message);
-        if (reason === null && !/revert/i.test(error.message)) throw error;
-        throw new Refused(400, `The contract refuses this: ${reason?.[1] ?? reason?.[2] ?? 'invalid values'}.`);
-      }),
-    ]);
+  async function send(call: Call, tries = TRIES): Promise<TransactionReceipt> {
+    const { client } = wallet();
+    const request = requestOf(call);
+    const [price, gas] = await Promise.all([gasPrice(), gasOf(call)]);
     const hash = await client
       .writeContract({ ...request, gas: (gas * 12n) / 10n, gasPrice: price } as never)
       .catch((error: Error) => {
@@ -184,9 +195,15 @@ export function createRelay(
     }
   }
 
+  const reportIn = (body: Record<string, unknown>): Report => ({
+    trapId: Number(index(body.trapId)),
+    leak: handle(body.leak),
+    mask: handle(body.mask),
+    proof: bytes(body.proof),
+  });
+
   async function reportLeak(body: Record<string, unknown>, visitor: string) {
-    const report = { trapId: Number(index(body.trapId)), leak: handle(body.leak), mask: handle(body.mask), proof: bytes(body.proof) };
-    return deliver(report, REPORTS_PER_HOUR, () =>
+    return deliver(reportIn(body), REPORTS_PER_HOUR, () =>
       count(reported, visitor, REPORTS_PER_VISITOR, 60 * MINUTE, 'You sent many reports this hour. Try later: the recorded run below shows everything.'),
     );
   }
@@ -228,6 +245,31 @@ export function createRelay(
       }
     }
     return { sent };
+  }
+
+  /**
+   * Pays the report of a visitor who has no Zcash wallet, in the demo only. The payment is real, and goes the same way as
+   * those of a witness: this function does not send the report, `collect` must find it on the Zcash chain.
+   */
+  async function practice(body: Record<string, unknown>, visitor: string) {
+    if (payInPractice === undefined || payments === undefined) throw new Refused(503, 'This relay has no practice wallet.');
+    const report = reportIn(body);
+    const { trapId, leak, mask, proof } = report;
+    const [team, deadline, , stake] = await readTrap(trapId);
+    if (team !== wallet().account.address || !timeForZec(Number(deadline))) {
+      throw new Refused(400, 'The practice wallet only pays for the traps of the demo, until 15 minutes before their end.');
+    }
+    // It stops with the free reports: the last places stay for the witnesses who pay themselves.
+    await checkReportRate(REPORTS_PER_HOUR);
+    // No ZEC for a report that the contract would refuse.
+    await gasOf({ functionName: 'reportLeak', args: [BigInt(trapId), leak, mask, proof], value: stake });
+    count(practiced, visitor, PRACTICE_PER_VISITOR, 60 * MINUTE, 'The practice wallet paid three times for you this hour. Report for free instead.');
+    try {
+      return { payment: await payInPractice(reportToMemo(report), trapId) };
+    } catch (error) {
+      console.error('Relay error: the practice wallet,', error instanceof Error ? error.message : 'unknown');
+      throw new Refused(503, 'The practice wallet cannot pay right now. Report for free instead.');
+    }
   }
 
   async function settle(body: Record<string, unknown>) {
@@ -287,6 +329,7 @@ export function createRelay(
     '/api/report': reportLeak,
     '/api/settle': settle,
     '/api/funded': funded,
+    '/api/practice': practice,
     // One search at a time, whatever the number of visitors who ask.
     '/api/zcash': () => (collecting ??= collect().finally(() => (collecting = undefined))),
   };
@@ -303,7 +346,7 @@ export function createRelay(
     try {
       const { pathname, searchParams } = new URL(request.url);
       if (pathname === '/api/relay' && request.method === 'GET') {
-        return json(200, { relay: wallet().account.address, contract: MOLETRAP, zcash: payments !== undefined });
+        return json(200, { relay: wallet().account.address, contract: MOLETRAP, zcash: payments !== undefined, practice: payments !== undefined && payInPractice !== undefined });
       }
       if (pathname === '/api/reward' && request.method === 'GET') {
         const trapId = searchParams.get('trap') ?? '';

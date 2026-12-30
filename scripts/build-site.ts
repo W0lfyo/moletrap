@@ -43,7 +43,8 @@ if (process.env.VERCEL) {
   const output = '.vercel/output';
   rmSync(output, { recursive: true, force: true });
   cpSync('dist', `${output}/static`, { recursive: true });
-  for (const action of ['relay', 'trap', 'report', 'settle', 'zcash', 'reward', 'funded']) {
+  const wallet = '@zcashlabs/zcash.js';
+  for (const action of ['relay', 'trap', 'report', 'settle', 'zcash', 'reward', 'funded', 'practice']) {
     const folder = `${output}/functions/api/${action}.func`;
     await build({
       ...shared,
@@ -51,11 +52,15 @@ if (process.env.VERCEL) {
       outfile: `${folder}/index.mjs`,
       platform: 'node',
       target: 'node22',
+      external: [wallet],
       banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
     });
+    // The Zcash library starts workers from its own files: it cannot be bundled. Only one function pays.
+    const pays = action === 'practice';
+    if (pays) cpSync(`node_modules/${wallet}`, `${folder}/node_modules/${wallet}`, { recursive: true });
     writeFileSync(
       `${folder}/.vc-config.json`,
-      JSON.stringify({ runtime: 'nodejs22.x', handler: 'index.mjs', launcherType: 'Nodejs', maxDuration: 60 }),
+      JSON.stringify({ runtime: 'nodejs22.x', handler: 'index.mjs', launcherType: 'Nodejs', maxDuration: pays ? 300 : 60 }),
     );
   }
   writeFileSync(

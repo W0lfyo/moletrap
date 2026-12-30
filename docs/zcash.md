@@ -27,6 +27,18 @@ Three real runs on 28 December 2026, 0.001 test ZEC each. A fourth, the next day
 
 **Anyone can check the first one.** We published the key of that single payment, not the viewing key of the relay. `npm run check-zec` uses it to open the message, checks the amount against the commitment, and finds the same encrypted report on BSC testnet.
 
+### The practice wallet of the demo
+
+A visitor who tries the demo rarely has test ZEC. So its second button makes a real payment with a wallet of ours: [`relay/practice.ts`](../relay/practice.ts).
+
+1. The browser encrypts the report as before, and gives it to our server.
+2. The server checks for free that the contract would take this report, then rebuilds the wallet from the Zcash chain and pays 0.001 test ZEC to the address of the relay, with the report in the private message. The library is [`@zcashlabs/zcash.js`](https://github.com/zcashlabs/zcashjs), which its authors call experimental. The public Zcash server speaks a newer version of its language than the library knows, and only plain gRPC: [`bridge.ts`](../scripts/zcash/bridge.ts) translates.
+3. From there, nothing is different: the relay must find the payment on the Zcash chain, and open it with its viewing key. The server that pays never sends the report itself.
+
+This is practice, not privacy: the same server pays and relays, so it knows which payment belongs to which visitor. It only pays for the traps of the demo, three times an hour for a visitor, and stops with the free reports, so that nobody can fill the places of the witnesses who pay. It holds about a hundred payments, in eight accounts, so that several visitors can pay in the same minute. When it is empty, the page proposes the free way.
+
+First full run, on 30 December 2026, with the site on our computer: [the payment](https://testnet.zecblock.com/tx/8e52f0811c69b799cdcd6448c03498cb8238245d6afc47a8f7c5f69ce921fef6), block 4,803,704, brought [the report](https://testnet.bscscan.com/tx/0x6ae547decc00b61e8f39d5387179774bf4d5c6e5976bbd43db0b58b401b5f1d3) to trap 54, and [the bond of partner 2 burned](https://testnet.bscscan.com/tx/0xb06f92e04b7b620b6dc685750b833f61f6c0bfbbfee83cecbdfb11a8a89cac80). The page named the mole 2 min 24 s after the click, most of it waiting for a Zcash block.
+
 What it does not do:
 
 - The relay could keep the ZEC and send nothing. The witness would see that its report is not on chain, but would not be paid back.
@@ -132,3 +144,5 @@ You need Node 22.23.4 or later, [Noir Wallet](https://zknoir.com) in testnet mod
 The viewing key of this wallet becomes public for ever: never use a wallet that holds real money.
 
 To receive reports in ZEC, create another wallet, put its viewing key in `.env` as `ZEC_RELAY_VIEWING_KEY`, and its shielded address in [`shared/moletrap.ts`](../shared/moletrap.ts). Then `npm start` shows the second button. This key stays secret: it opens every report payment.
+
+For the practice wallet, `npm run practice-wallet` creates its 24 words in `.env` and prints the address to fill from the faucet. Then `npm run practice-wallet -- share` divides the money between its accounts. Write the number of a block just before that in `PRACTICE`, in the same file: the server reads the chain from there.

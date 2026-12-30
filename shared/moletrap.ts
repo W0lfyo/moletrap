@@ -34,6 +34,12 @@ export const ZCASH = {
   price: 100_000n,
 };
 
+/**
+ * The practice wallet of the demo, on testnet. Eight accounts pay, so that several visitors can pay in the same minute.
+ * It got its money after this block: the server reads the chain from there. `npm run practice-wallet` shows what is left.
+ */
+export const PRACTICE = { accounts: 8, since: 4_803_690 };
+
 /** Opened from the team page and filled with Noir Wallet, until 31 January 2027. The home page shows its reward. */
 export const OPEN_TRAP = 24;
 

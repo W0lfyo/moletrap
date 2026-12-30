@@ -11,6 +11,7 @@ Today everything runs on test networks. This is what stands between Moletrap and
 | Limits per trap | 20 partners use 3.8 of the 20 million computing units (HCU) that Zama allows in a transaction. The contract accepts any closing date: only the team page refuses one after the opening, or more than a year away |
 | The relay | One server today, paid by us. See below |
 | The pages | Done on the test networks: a team opens a trap and a partner locks its bond, each with its own wallet, and a witness reports without one. Missing for real use: a way for a team to prove that a trap is its own. Today, a witness compares an address |
+| The practice wallet of the demo | Stays on testnet: without `ZEC_PRACTICE_WORDS`, the relay does not offer it |
 | The Zcash wallet | The 24 words work the same with real ZEC. The team page makes the wallet and fills it, on testnet. For real money, a team would rather make these words offline |
 
 ## Who pays

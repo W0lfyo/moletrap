@@ -2,7 +2,9 @@
 
 **Make the mole pay.** A leak trap for shared secrets, on BNB Chain with Zama and Zcash.
 
-Before a token launch, a team shares the price, the date and the supply with exchanges, market makers and influencers. When it leaks, nobody knows who talked, and a witness must give a name to be paid.
+Before a token launch, a team shares the price, the date and the supply with exchanges, market makers and influencers. If it leaks, any of them may have talked.
+
+Marked copies can answer. In April 2026, a list of close to three million voters of Alberta was found in an online database. The election agency hides fake names in every copy: three days after an anonymous tip, [it said whose copy it was](https://globalnews.ca/news/11823997/alberta-elector-list-breach/). That took no blockchain. Moletrap adds a bond that the mole loses, and a reward for the tip.
 
 With Moletrap:
 
@@ -12,7 +14,7 @@ With Moletrap:
 
 Why would a partner accept? To get the plan early: close enough to prepare, exact at the public announcement. Its bond comes back unless its version is reported.
 
-**[Try it](https://moletrap.vercel.app)**: one minute, no wallet.
+**[Try it](https://moletrap.vercel.app)**: one minute, or four with a real payment in test ZEC. No wallet needed.
 
 ## The judging criteria
 
@@ -24,7 +26,7 @@ Why would a partner accept? To get the plan early: close enough to prepare, exac
 | Confidentiality design | [What stays encrypted and who can decrypt it](#who-can-see-what), [six rules](#six-rules-in-the-contract) |
 | Functionality | The full application on BSC testnet: [the proofs](#check-it) |
 | User experience | A witness needs no wallet. The browser encrypts and decrypts: nobody handles a key |
-| Mainnet readiness | 97 tests (14 on trial contracts), run on GitHub at each change, a verified contract, a [path to mainnet](docs/mainnet.md) |
+| Mainnet readiness | 108 tests (14 on trial contracts), run on GitHub at each change, a verified contract, a [path to mainnet](docs/mainnet.md) |
 
 **Shielded Labs × NoirWallet, Bringing ZEC to BNB Chain**
 
@@ -33,7 +35,7 @@ Why would a partner accept? To get the plan early: close enough to prepare, exac
 | Functionality: a complete, verifiable ZEC flow | [One trap went all the way](docs/zcash.md#3-the-full-loop-in-one-trap) from the site, with one version to compare: reward filled, bond locked, report paid in ZEC, mole named, reward moved. `npm run check-zec` checks it on both chains |
 | ZEC adoption: practical utility | ZEC carries a secret message to a contract on another chain, and rewards someone nobody can name: the witness gives no address, so it gets a whole wallet. One payment to a new address ends the trail |
 | BNB Chain value | **Assets:** a trap locks one BNB bond per partner. **Users:** ZEC holders reach a contract without owning BNB. **Application:** token launches get a deterrent where their partners already have money |
-| User experience | Noir Wallet opens with the payment filled in, or the site shows it |
+| User experience | In the demo, one click sends a real report in test ZEC, without a wallet: [our practice wallet pays](docs/zcash.md#the-practice-wallet-of-the-demo). For a real trap, Noir Wallet opens with the payment filled in, or the site shows it |
 | Adoption potential | Teams that launch a token on BNB Chain: they know their partners by name, and each launch has a new secret. The contract has no owner, and anyone can run a relay. Not yet tested with real teams |
 
 ## Check it
@@ -79,6 +81,7 @@ The answer is public only as `words XOR mask`. The mask leaves the browser of th
 |---|---|
 | Encryption, versions, comparison, bonds, refunds | Real, on the BSC and Zama testnets |
 | The people in the demo | The visitor plays partners and witness, our server team and relay |
+| The ZEC payment in the demo | Real, on the Zcash testnet, but from our own practice wallet to our own relay |
 | The 24 words in the demo | Valid, made in the browser, but their wallet is **empty** |
 | ZEC | Real, on the Zcash testnet. [Trap 24](https://moletrap.vercel.app/report?trap=24) was filled from the team page with Noir Wallet, until 31 January 2027. Its bond is far too small ([details](docs/zcash.md#how-a-team-fills-the-reward)) |
 
@@ -97,7 +100,7 @@ The answer is public only as `words XOR mask`. The mask leaves the browser of th
 
 ## Run it
 
-Node 22.23.4 or later. Versions: Solidity 0.8.27, `@fhevm/solidity` and `@fhevm/sdk` 0.14.9, Hardhat 3.25.0, viem 2.55.19, `@noir-wallet/sdk` 2.2.1.
+Node 22.23.4 or later. Versions: Solidity 0.8.27, `@fhevm/solidity` and `@fhevm/sdk` 0.14.9, Hardhat 3.25.0, viem 2.55.19, `@noir-wallet/sdk` 2.2.1, `@zcashlabs/zcash.js` 2.0.1.
 
 ```sh
 npm ci --ignore-scripts
