@@ -144,6 +144,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .kept .second { background: var(--button); color: var(--on-button); }
 
 /* The 24 words, written in the fur on a large screen. */
+.words + button { margin-top: 14px; }
 .words { counter-reset: word; display: grid; grid-template-columns: repeat(auto-fill, minmax(8.6rem, 1fr)); gap: 6px 14px; padding: 0; list-style: none; font-weight: 600; }
 .words li { counter-increment: word; display: flex; align-items: center; gap: 10px; margin: 0; }
 .words li::before { content: counter(word); flex: none; width: 22px; text-align: right; font-size: 14px; letter-spacing: 0; opacity: 0.8; }
@@ -281,6 +282,11 @@ footer p:not(.slogan):not(.hint) a { min-height: 44px; display: flex; align-item
   .hero .words li::before { width: 17px; font-size: 12px; }
   .hero:not(.short) .panel { margin-inline: -16px; padding-inline: 16px; }
   [data-step='found'] .hero .panel { margin-bottom: -18px; padding: 18px 16px; border-radius: 26px 26px 0 0; background: #f3a498; }
+}
+/* A phone held sideways: the first button, and the names of the partners, stay on the screen. */
+@media (max-height: 480px) and (orientation: landscape) {
+  .hero:not(.short) { min-height: 520px; }
+  [data-step='start'] .hero:not(.short), [data-step='report'] .hero:not(.short) { min-height: max(100svh, 340px); }
 }
 @media (max-width: 480px) {
   .loop li { grid-template-columns: minmax(0, 1fr); }

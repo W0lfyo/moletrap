@@ -7,9 +7,9 @@ import { ZCASH } from '../../shared/moletrap.ts';
 import { adviceFor } from '../../shared/reward.ts';
 import { CONNECTING_NOIR, noirConnected, timeForZec } from '../../shared/rules.ts';
 import { newMask, packPlan, rewardToWords, type LaunchPlan } from '../../shared/secret.ts';
-import { findReport, findResult, getTrap, type Trap } from './chain.ts';
+import { findReport, findResult, getTrap, isOpen, type Trap } from './chain.ts';
 import { collectPayments, payInPractice, relayInfo, sendReport, settleReport, type RelayInfo } from './relay.ts';
-import { forgetReports, keepReport, keptReports, type KeptReport } from './reports.ts';
+import { forgetReports, keepReport, keptReports, whatToShow, type KeptReport } from './reports.ts';
 import { bnb } from './trap.ts';
 import { setStage, stage } from './stage.ts';
 import { $, copyButton, el, messageOf, step, txLink, zecLink } from './ui.ts';
@@ -27,8 +27,8 @@ export type WitnessPage = {
   ask: () => void;
   /** Called with each answer of the contract: `leaker` is 0 when the report names nobody. */
   answered?: (leaker: number) => void;
-  /** The buttons under a result. */
-  buttons: (leaker: number, words: string | undefined) => Node[];
+  /** The buttons under a result. `keysLeft` is true when a report kept here can still open 24 words. */
+  buttons: (leaker: number, keysLeft: boolean) => Node[];
   /** True in the demo: our practice wallet can pay for the visitor. */
   practice?: boolean;
 };
@@ -216,10 +216,11 @@ async function payReport(sealed: Report, way: Way, wallet: Wallet | undefined): 
   // The wait is long: the witness can change its mind and report without paying.
   setStage({ step: 'waiting', title: wallet || way === 'practice' ? 'On its way.' : 'Your turn to pay.', written: [] });
   freeze(false);
+  const closeIt = way === 'own' ? `${CLOSE_IT}: the relay can then only guess which report is yours.` : `${CLOSE_IT}.`;
   const reportId = await step(
     'report-progress',
-    way === 'own' ? `${WAITING} ${CLOSE_IT}` : WAITING,
-    (say) => arrival(sealed.mask, (text) => say(way === 'own' ? `${text} ${CLOSE_IT}` : text)),
+    `${WAITING} ${closeIt}`,
+    (say) => arrival(sealed.mask, (text) => say(`${text} ${closeIt}`), way === 'own' ? QUIET : 0),
     // Stays on screen with the result: it says how the report arrived.
     () => [el('span', { className: 'stays' }, 'The relay found a payment, and sent the report inside it to the contract.')],
   );
@@ -240,16 +241,18 @@ export function byHand(transfer: { to: string; amount: string; memo?: string }) 
 }
 
 const WAITING = 'Waiting for a Zcash block to take the payment, usually one or two minutes.';
-const CLOSE_IT = 'Once it is paid, you can also close this page, and read your answer later in this browser: the relay then never learns which report is yours.';
+const CLOSE_IT = 'Once it is paid, you can also close this page, and read your answer later in this browser';
+/** A payment rarely gets into a block sooner. A page closed before that has asked the relay for nothing more than the page of any visitor. */
+const QUIET = 60_000;
 
-/** Waits until the report is on BSC testnet. The browser looks there itself: the relay cannot pretend. */
-async function arrival(maskHandle: Hex, say: (text: string) => void): Promise<number> {
+/** Waits until the report is on BSC testnet. The browser looks there itself: the relay cannot pretend. It hears nothing from here at first, for `quiet`. */
+async function arrival(maskHandle: Hex, say: (text: string) => void, quiet: number): Promise<number> {
   const start = Date.now();
   const mine = attempt;
   let problem = new Error('The payment has not arrived. If you paid, reload this page in a few minutes: it keeps your mask.');
   while (Date.now() < start + 15 * 60_000) {
     // Not awaited: the relay answers once the result is on chain too, and the report is there before.
-    collectPayments().catch((error: Error) => (problem = error));
+    if (Date.now() >= start + quiet) collectPayments().catch((error: Error) => (problem = error));
     const reportId = await findReport(maskHandle).catch(() => undefined);
     if (mine !== attempt) throw new Error('Replaced by a newer report.');
     if (reportId !== undefined) return reportId;
@@ -278,26 +281,32 @@ async function readKept(page: WitnessPage) {
   button.disabled = true;
   $('kept-progress').replaceChildren();
   try {
-    const answers = await step('kept-progress', 'Reading the answer on chain', async () => {
-      const paidInZec = keptReports().some((kept) => kept.paidInZec);
-      const all = (await Promise.all(keptReports().map(reopen))).filter((answer) => answer !== undefined);
-      if (all.length === 0) {
+    const { results, late, lateFirst } = await step('kept-progress', 'Reading the answer on chain', async () => {
+      const kept = keptReports();
+      const found = whatToShow(kept, await Promise.all(kept.map(reopen)));
+      if (found.results.length === 0) {
         throw new Error(
-          paidInZec
+          found.late.length > 0
             ? 'Your report is not on chain yet. The relay is looking for it: try again in a minute.'
             : 'Your report never reached the chain. You can delete it and start again.',
         );
       }
-      return all;
+      return { ...found, late: await Promise.all(found.late.map(sayLate)) };
     });
-    // Every reward that was won, or the last answer.
-    const won = answers.filter(({ words }) => words !== undefined);
-    const chosen = won.length > 0 ? won : answers.slice(-1);
-    showResults(page, chosen.map((answer) => resultOf(answer, answer.words, answer.news)));
+    showResults(page, results.map((answer) => resultOf(answer, answer.words, answer.news)), late, lateFirst);
   } catch {
     // The failed step is already on screen.
   }
   button.disabled = false;
+}
+
+/** A payment that the relay has not found. The witness may also have changed its mind before paying: this browser cannot know. */
+async function sayLate(trapId: number) {
+  const closed = await getTrap(trapId).then((trap) => !isOpen(trap), () => false);
+  const more = closed
+    ? 'This trap is closed: a payment that arrives now is lost.'
+    : 'If you paid, the relay is looking for your payment: come back in a few minutes.';
+  return el('div', { className: 'result' }, el('p', {}, ...said(`Trap ${trapId}: your report in ZEC is not on chain.`, more)));
 }
 
 async function reopen(kept: KeptReport): Promise<Answer | undefined> {
@@ -338,30 +347,34 @@ function resultOf(
         : said('You get 24 words.', `They open a Zcash wallet. ${adviceFor(text)}`);
     lines.push(bond, el('p', {}, ...reward));
   }
-  return { leaker, words, maskedAnswer, text, lines, bondIs };
+  return { trapId, leaker, words, maskedAnswer, text, lines, bondIs };
 }
 type Result = ReturnType<typeof resultOf>;
 
 export const wordList = (words: string) =>
   el('ol', { className: 'words' }, ...words.split(' ').map((word) => el('li', {}, el('span', {}, word))));
 
-function showResults(page: WitnessPage, results: Result[]) {
-  const [{ leaker, words }] = results;
-  const title = leaker === 0 ? 'Nobody moves.' : `Partner ${leaker} did it.`;
+/** The first result gives its title to the page, unless the witness comes back for a payment that is still missing. */
+function showResults(page: WitnessPage, results: Result[], late: Node[] = [], lateFirst = false) {
+  const [{ leaker }] = results;
+  const title = lateFirst ? 'Not here yet.' : leaker === 0 ? 'Nobody moves.' : `Partner ${leaker} did it.`;
   const summary = el(
     'div',
     { className: 'summary' },
+    ...(lateFirst ? late : []),
     ...results.map(({ lines }) => el('div', { className: 'result' }, ...lines)),
+    ...(lateFirst ? [] : late),
     el(
       'div',
       { className: 'actions' },
       ...results.flatMap((result) => (result.words === undefined ? [] : [wordsButton(result, results.length > 1, title)])),
-      ...page.buttons(leaker, words),
+      ...page.buttons(leaker, late.length > 0 || results.some(({ words }) => words !== undefined)),
     ),
   );
   hideWords();
   $('step-result').replaceChildren(summary);
-  setStage({ step: leaker === 0 ? 'nobody' : 'found', title, written: [], found: leaker, words: false });
+  const named = lateFirst ? 0 : leaker;
+  setStage({ step: named === 0 ? 'nobody' : 'found', title, written: [], found: named, words: false });
 }
 
 function hideWords() {
@@ -371,8 +384,8 @@ function hideWords() {
 }
 
 /** The words stay hidden until the witness asks for them: somebody else may be looking at the screen. */
-function wordsButton({ leaker, words, maskedAnswer, text }: Result, several: boolean, title: string) {
-  const button = el('button', { type: 'button' }, several ? `See the words of partner ${leaker}` : 'See the 24 words');
+function wordsButton({ trapId, words, maskedAnswer, text }: Result, several: boolean, title: string) {
+  const button = el('button', { type: 'button' }, several ? `See the words of trap ${trapId}` : 'See the 24 words');
   button.addEventListener('click', () => {
     const summary = $('step-result').firstElementChild as HTMLElement;
     const hide = el('button', { type: 'button', className: 'second' }, 'Hide them');

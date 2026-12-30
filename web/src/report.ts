@@ -57,10 +57,10 @@ connectReports({
     if (!left?.canReport && leaker === undefined) findAnother();
   },
   ask,
-  buttons: (leaker, words) => {
+  buttons: (leaker, keysLeft) => {
     const forget = el('button', { type: 'button', className: 'second' }, 'Delete the trace of my reports');
     forget.addEventListener('click', () => {
-      if (words !== undefined && !confirm(LOSE_WORDS)) return;
+      if (keysLeft && !confirm(LOSE_WORDS)) return;
       forgetReports();
       clearReport();
       $('step-kept').hidden = true;

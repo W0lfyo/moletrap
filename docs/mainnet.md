@@ -18,19 +18,19 @@ Today everything runs on test networks. This is what stands between Moletrap and
 
 The whole flow with three partners and two reports used 3,965,226 gas, that is 0.0004 BNB at 0.1 gwei, the price we paid on testnet. The protocol fees of Zama on mainnet are not included: we found no price for BNB Chain.
 
-A report costs its relay the gas and the stake. A witness can already pay them in ZEC, at a fixed test price: a real relay would compute it, and would look for payments all the time instead of when someone opens the site. For real traps, the team would fund the relay when it opens a trap, and several relays would be better than one: a single relay can refuse to send a report.
+A report costs its relay the gas and the stake. A witness can already pay them in ZEC, at a fixed test price: a real relay would compute it, change the ZEC into BNB, and look for payments all the time. Ours looks when someone opens the site, and about every ten minutes. For the free reports of a real trap, the team would fund the relay when it opens the trap. Several relays would be better than one: a single relay can refuse to send a report.
 
 ## What a launch brings to BNB Chain
 
-An example, not a forecast: a launch with 20 partners, a bond of 10 BNB each, and a reward of 1.5 ZEC, declared at 5 BNB to leave a margin. The gas is what we measured on BSC testnet, at 0.05 gwei, the price of the mainnet on 30 December 2026. That day, a BNB was worth $460 and a ZEC $955 (CoinGecko). Zama's fees are not included.
+An example, not a forecast: a launch with 20 partners, a bond of 10 BNB each, and a reward of 1.5 ZEC, declared at 5 BNB to leave a margin. The gas is what we measured on BSC testnet with [20 partners](../evidence/twenty.json), at 0.05 gwei, the price of the mainnet on 30 December 2026. Only the 19 refunds were not made: each one counts as [the dearest we have measured](../evidence/refund-demo.json). That day, a BNB was worth $460 and a ZEC $955 (CoinGecko). Zama's fees are not included.
 
 | Who | What it puts in | What happens to it |
 |---|---|---|
 | The 20 partners | 200 BNB, about $92,000 | Locked in the contract until the trap closes. A leak burns 10 BNB, the rest comes back |
 | The team | 1.5 ZEC, about $1,430, or 3.1 BNB | Goes to the first witness, or back to the team |
-| Everybody | 9.1 million gas: the trap, 20 bonds, a report, its result, 19 refunds | 0.0005 BNB in all, about $0.21 |
+| Everybody | 9 million gas: the trap, 20 bonds, a report, its result, 19 refunds | 0.0005 BNB in all, about $0.21 |
 | The relay, for a free report | 0.0015 BNB: the gas, and a stake of 0.0014 BNB | The stake comes back when the report is right, and burns when it is wrong. 100 wrong ones, the most for a trap, cost $71. Our test relay only takes stakes under 0.00002 BNB |
-| A witness who pays in ZEC | 0.001 ZEC, or 0.0021 BNB | More than the gas and the stake: the ZEC of the witness pays for BNB Chain, and the relay needs no money from the team |
+| A witness who pays in ZEC | 0.001 ZEC, or 0.0021 BNB | More than the gas and the stake: the ZEC of the witness pays for BNB Chain. For this report, the relay needs no money from the team |
 
 In 2025, [221 tokens](https://coinmarketcap.com/academy/article/binance-alpha-2025-crypto-airdrops-token-launches) went through Binance Alpha. If one in ten had used such a trap, 4,400 BNB would have been locked at some point of the year, about $2 million.
 

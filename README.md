@@ -26,14 +26,14 @@ Why would a partner accept? To get the plan early: close enough to prepare, exac
 | Confidentiality design | [What stays encrypted and who can decrypt it](#who-can-see-what), [six rules](#six-rules-in-the-contract) |
 | Functionality | The full application on BSC testnet: [the proofs](#check-it) |
 | User experience | A witness needs no wallet. The browser encrypts and decrypts. Anyone can try the [team page](https://moletrap.vercel.app/team) without a wallet, up to its last step |
-| Mainnet readiness | 113 tests (14 on trial contracts), run on GitHub at each change, a verified contract, its largest trap [tried on BSC testnet](evidence/twenty.json) with 20 partners, a [path to mainnet](docs/mainnet.md) with its costs |
+| Mainnet readiness | 119 tests (14 on trial contracts), run on GitHub at each change, a verified contract, its largest trap [tried on BSC testnet](evidence/twenty.json) with 20 partners, a [path to mainnet](docs/mainnet.md) with its costs |
 
 **Shielded Labs × NoirWallet, Bringing ZEC to BNB Chain**
 
 | Criterion | Our answer |
 |---|---|
 | Functionality: a complete, verifiable ZEC flow | [Trap 59 went all the way](docs/zcash.md#3-the-full-loop-in-one-trap): reward filled, three bonds locked, report paid in ZEC, mole named, wallet opened with the words of the contract, reward moved. `npm run zec-loop` does it again in three minutes, `npm run check-zec` checks it on both chains. Trap 29 did it by hand, from the site with Noir Wallet |
-| ZEC adoption: practical utility | ZEC carries a secret message to a contract on another chain, and pays its gas. A witness who pays, closes the page and comes back later [never tells the relay which report is its own](docs/zcash.md#1-the-report-travels-in-a-zec-payment): the free way does. And ZEC rewards someone who gives no address: it gets a whole wallet, and one payment to a new address ends the trail |
+| ZEC adoption: practical utility | ZEC carries a secret message to a contract on another chain, and pays its gas. When a witness pays, closes the page and comes back later, [the relay can only guess which report is its own](docs/zcash.md#1-the-report-travels-in-a-zec-payment): the free way tells it. And ZEC rewards someone who gives no address: it gets a whole wallet, and one payment to a new address ends the trail |
 | BNB Chain value | **Assets:** a launch with 20 partners and bonds of 10 BNB locks 200 BNB, and a leak burns 10 of them: [the example in numbers](docs/mainnet.md#what-a-launch-brings-to-bnb-chain). **Users:** ZEC holders reach a contract without owning BNB. **Application:** token launches get a deterrent where their partners already have money |
 | User experience | In the demo, one click sends a real report in test ZEC, without a wallet: [our practice wallet pays](docs/zcash.md#the-practice-wallet-of-the-demo). For a real trap, Noir Wallet opens with the payment filled in, or the site shows it |
 | Adoption potential | Teams that launch a token on BNB Chain: they know their partners by name, and each launch has a new secret. [221 tokens](https://coinmarketcap.com/academy/article/binance-alpha-2025-crypto-airdrops-token-launches) went through Binance Alpha alone in 2025. The contract has no owner, and anyone can run a relay. Not yet tested with real teams: section 6 of the [event terms](https://www.bnbchain.org/en/event-terms) forbids discussing a submission outside its own team |
@@ -96,7 +96,7 @@ The answer is public only as `words XOR mask`. The mask leaves the browser of th
 - The list of partners is public: for a secret one, each needs a new account. A partner answers for its version, even if stolen.
 - The public viewing key shows where the reward goes: the witness needs a new address. If it clears its browser too early, the reward is lost.
 - Zama and the BSC server see the internet address of the witness, and which report it sent, even paid in ZEC, not what it says. The relay sees who opens the page of a trap.
-- A relay can keep a ZEC payment and send nothing. Ours looks for payments when anyone opens the site, and once a day. One that arrives after the end of its trap is lost. A mole can fill the 60 free reports of an hour, or the 100 of a trap: paid ones go on.
+- A relay can keep a ZEC payment and send nothing. Ours looks for payments when anyone opens the site, and about every ten minutes, when [a GitHub task](.github/workflows/wake-relay.yml) asks. One that arrives after the end of its trap is lost. A mole can fill the 60 free reports of an hour, or the 100 of a trap: paid ones go on.
 - Enough of Zama's key holders together could decrypt everything. The contract is not audited, and only ran on test networks.
 
 ## Run it

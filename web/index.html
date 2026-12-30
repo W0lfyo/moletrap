@@ -158,7 +158,7 @@
                 <li>The team chooses the 24 words. It could empty the wallet, or lock wrong words: the contract cannot check them.</li>
                 <li>The viewing key is public and shows where the money goes: the witness needs a new Zcash address.</li>
                 <li>A partner answers for its version, even if someone stole it.</li>
-                <li>The relay, Zama and the public BSC server see the internet address of the witness. They can tell which report it sent, not what it says. A witness who pays in ZEC, closes the page and reads its answer later hides this from the relay, not from the two others.</li>
+                <li>The relay, Zama and the public BSC server see the internet address of the witness. They can tell which report it sent, not what it says. If a witness pays in ZEC, closes the page and reads its answer later, the relay can only guess, from who opened the site and when. The two others can still tell.</li>
                 <li>The relay could keep a ZEC payment and never send its report. It sends 100 free reports for a trap in its whole life, so that nobody can guess a version for free. In an hour, it refuses free reports after 60, and paid ones after 120, all counted together: a mole with several internet addresses can block the free ones.</li>
                 <li>Secrecy depends on Zama: enough of its key holders together could decrypt everything.</li>
                 <li>Everything runs on test networks. The contract is not audited.</li>

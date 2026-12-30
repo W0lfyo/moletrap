@@ -16,7 +16,13 @@ async function call<T>(path: string, body?: object): Promise<T> {
 }
 
 export type RelayInfo = { relay: Address; contract: Address; zcash: boolean; practice: boolean };
-export const relayInfo = () => call<RelayInfo>('/api/relay');
+let known: Promise<RelayInfo> | undefined;
+/** Asked once for each page. Asked again at the time of a report, it would tell the relay who is about to pay. */
+export const relayInfo = () =>
+  (known ??= call<RelayInfo>('/api/relay').catch((error: unknown) => {
+    known = undefined;
+    throw error;
+  }));
 
 export const openTrap = (body: { partners: Address[]; secret: Hex; reward: Hex; proof: Hex }) =>
   call<{ trapId: number; created: Hex; bonds: Hex[] }>('/api/trap', body);

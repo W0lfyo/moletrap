@@ -48,6 +48,8 @@ function start(fur: Fur) {
   let [width, height, heroHeight] = [1, 1, 1];
   let sharpness = Math.min(devicePixelRatio, 1.5, Math.max(0.8, Math.sqrt(1.45e6 / (innerWidth * innerHeight))));
   const small = () => width < 821;
+  /** A phone held sideways: a smaller title leaves room for what comes under it. */
+  const flat = () => height < 481 && width > height;
 
   // The hand of the visitor.
   const FAR: [number, number] = [-999, -999];
@@ -107,7 +109,7 @@ function start(fur: Fur) {
 
     // The largest title that fits above the panel. The real one gets the same lines, for selection and for a page without fur.
     const screen = Math.max(parseFloat(getComputedStyle(hero).minHeight) || 0, 320);
-    const share = stage.step === 'start' ? (small() ? 0.44 : 0.54) : 0.3;
+    const share = stage.step === 'start' ? (flat() ? 0.34 : small() ? 0.44 : 0.54) : flat() ? 0.2 : 0.3;
     const tallest = Math.min(screen * share, Math.max(90, (screen - panel.offsetHeight - title.offsetTop - 42) / 1.08));
     let best = { size: 0, lines: [stage.title] };
     const all = stage.title.split(' ');

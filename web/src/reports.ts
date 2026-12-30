@@ -16,6 +16,28 @@ export function keptReports(): KeptReport[] {
 
 export const keepReport = (report: KeptReport) => write([...keptReports(), report]);
 
+/**
+ * What a witness who comes back must see, from its reports, the oldest first, and the answer of each one that is on chain.
+ * `results`: the last answer, then every older one that won the words, the newest first.
+ * `late`: the payments that have not arrived, the newest first. A free report that is missing never left, and a later answer
+ * about the same trap replaces an older payment.
+ */
+export function whatToShow<A extends { trapId: number; words: string | undefined }>(
+  reports: Pick<KeptReport, 'trapId' | 'paidInZec'>[],
+  answers: (A | undefined)[],
+) {
+  const arrived = answers.filter((answer) => answer !== undefined);
+  const late = reports.filter(
+    ({ trapId, paidInZec }, i) => paidInZec && answers[i] === undefined && !answers.slice(i + 1).some((answer) => answer?.trapId === trapId),
+  );
+  return {
+    results: arrived.filter(({ words }, i) => words !== undefined || i === arrived.length - 1).reverse(),
+    late: [...new Set(late.reverse().map(({ trapId }) => trapId))],
+    /** True when the witness probably comes back for a payment that is still missing. */
+    lateFirst: late.length > 0 && late[0] === reports.at(-1),
+  };
+}
+
 /** Forgets the reports about one trap, or all of them. */
 export const forgetReports = (trapId?: number) =>
   write(trapId === undefined ? [] : keptReports().filter((kept) => kept.trapId !== trapId));

@@ -2,6 +2,7 @@
 import { formatUnits } from 'viem';
 
 import { EXPLORER, MOLETRAP } from '../../shared/moletrap.ts';
+import './place.ts';
 
 /** 29 December 2026 */
 export const day = (date: string) => new Date(date).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' });

@@ -1,0 +1,16 @@
+# The relay looks for ZEC payments when someone opens the site, and Vercel asks it once a day. On a quiet day, a report could
+# wait for hours: this asks about every ten minutes, exactly like the page of any visitor. GitHub can start it late.
+name: Wake the relay
+on:
+  schedule:
+    - cron: '3-59/10 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency: wake-relay
+jobs:
+  wake:
+    if: github.repository == 'W0lfyo/moletrap'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: curl --fail-with-body --silent --show-error --max-time 240 --retry 1 --retry-delay 20 --retry-all-errors --data '{}' https://moletrap.vercel.app/api/zcash
