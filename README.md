@@ -2,19 +2,39 @@
 
 **Make the mole pay.** A leak trap for shared secrets, on BNB Chain with Zama and Zcash.
 
-Before a token launch, a team shares the price, the date and the supply with exchanges, market makers and influencers. If it leaks, any of them may have talked.
+[![Moletrap: make the mole pay](web/share.jpg)](https://moletrap.vercel.app)
 
-Marked copies and paid tips already work. In April 2026, a list of close to three million voters of Alberta was found in an online database. The election agency hides fake names in every copy: three days after an anonymous tip, it said whose copy it was ([Elections Alberta](https://www.elections.ab.ca/resources/media/news-releases/update-unauthorized-use-of-list-of-electors/), [Global News](https://globalnews.ca/news/11823997/alberta-elector-list-breach/)). Such a mark names who received the copy, not who passed it on. And in 2025, Binance promised $100,000 to people who reported an employee using inside information about a token on BNB Chain, [in March](https://www.theblock.co/post/347890/binance-suspends-employee-for-allegedly-profiting-off-of-insider-information) and [in December](https://www.theblock.co/news/markets/2025-12-08-binance-confirm-insider-trading-year-yellow-fruit-meme-token-higher-381752). None of this needed a blockchain, but a promised reward rests on the word of whoever promises it. Moletrap puts both in a contract: the mole loses a bond, and the reward is locked before anyone speaks.
+**[Try it](https://moletrap.vercel.app)** (one minute, or two to four with a real payment in test ZEC, no wallet needed) · [Contract](https://testnet.bscscan.com/address/0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2) · [Proofs](#check-it) · [Who can see what](#who-can-see-what) · [Limits](#limits) · [Zcash](docs/zcash.md) · [Path to mainnet](docs/mainnet.md)
 
-With Moletrap:
+Before a token launch, a team shares the price, the date and the supply with exchanges, market makers and influencers. If it leaks, any of them may have talked. With Moletrap:
 
 1. Every partner locks a bond and gets **its own version** of the secret: the contract moves the last digits at random, encrypted, and even the team does not know who got what.
 2. A partner leaks its version. Anyone who sees it reports it from a browser, encrypted, with **no name and no BNB**: for free through a relay that cannot read it, or **inside the private message of a small Zcash payment**.
 3. The contract compares the leak with every version without decrypting them. It publishes the number of the leaker and **burns its bond**. The witness gets the **24 words of a Zcash wallet** that the team filled in advance.
 
+```mermaid
+sequenceDiagram
+    participant T as Team
+    participant P as Partners
+    participant C as Contract (BSC, Zama)
+    participant R as Relay
+    participant W as Witness
+    T->>C: Encrypted plan, and the 24 words of a filled Zcash wallet
+    P->>C: One bond each
+    C->>P: A different version each, encrypted
+    Note over P,W: One version leaks
+    W->>R: Encrypted report, inside a private ZEC payment
+    R->>C: The report, which the relay cannot read
+    C->>C: Compares it with every version, encrypted
+    C->>C: Names the mole, burns its bond
+    C->>W: The 24 words, under a mask that only the witness knows
+```
+
 Why would a partner accept? To get the plan early: close enough to prepare, exact at the public announcement. Its bond comes back unless its version is reported.
 
-**[Try it](https://moletrap.vercel.app)**: one minute, or two to four with a real payment in test ZEC. No wallet needed.
+## Why a contract
+
+Marked copies and paid tips already work. In April 2026, a list of close to three million voters of Alberta was found in an online database. The election agency hides fake names in every copy: three days after an anonymous tip, it said whose copy it was ([Elections Alberta](https://www.elections.ab.ca/resources/media/news-releases/update-unauthorized-use-of-list-of-electors/), [Global News](https://globalnews.ca/news/11823997/alberta-elector-list-breach/)). Such a mark names who received the copy, not who passed it on. And in 2025, Binance promised $100,000 to people who reported an employee using inside information about a token on BNB Chain, [in March](https://www.theblock.co/post/347890/binance-suspends-employee-for-allegedly-profiting-off-of-insider-information) and [in December](https://www.theblock.co/news/markets/2025-12-08-binance-confirm-insider-trading-year-yellow-fruit-meme-token-higher-381752). None of this needed a blockchain, but a promised reward rests on the word of whoever promises it. Moletrap puts both in a contract: the mole loses a bond, and the reward is locked before anyone speaks.
 
 ## The judging criteria
 
