@@ -4,7 +4,7 @@
 
 [![Moletrap: make the mole pay](web/share.jpg)](https://moletrap.vercel.app)
 
-**[Try it](https://moletrap.vercel.app)** (one minute, or two to four with a real payment in test ZEC, no wallet needed) · [Contract](https://testnet.bscscan.com/address/0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2) · [Proofs](#check-it) · [Who can see what](#who-can-see-what) · [Limits](#limits) · [Zcash](docs/zcash.md) · [Path to mainnet](docs/mainnet.md)
+**[Try it](https://moletrap.vercel.app)** (one minute, or two to four with a real payment in test ZEC, no wallet needed) · **[Video](https://youtu.be/vj55nIC9M_0)** (2 min 15) · [Contract](https://testnet.bscscan.com/address/0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2) · [Proofs](#check-it) · [Who can see what](#who-can-see-what) · [Limits](#limits) · [Zcash](docs/zcash.md) · [Path to mainnet](docs/mainnet.md)
 
 Before a token launch, a team shares the price, the date and the supply with exchanges, market makers and influencers. If it leaks, any of them may have talked. With Moletrap:
 
