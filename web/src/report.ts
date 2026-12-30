@@ -1,4 +1,5 @@
 // The page of a witness: find an open trap, look at its reward, report.
+import { DEMO } from '../../shared/moletrap.ts';
 import { leftToReport } from '../../shared/rules.ts';
 import { isOpen, getPartners, openTraps, type Trap } from './chain.ts';
 import { relayInfo } from './relay.ts';
@@ -39,6 +40,8 @@ async function look(trap: Trap, leaker = 0) {
   // The visitor may have opened another trap in the meantime.
   if (shown?.id !== trap.id) return undefined;
   left = leftToReport(bonds);
+  // The relay pays the stake: it refuses such a trap, and a ZEC payment for it would be lost.
+  if (trap.stake > DEMO.bond) left = { ...left, canReport: false, text: 'The stake of this trap is too high for our relay: it cannot send a report here.' };
   if (!isOpen(trap)) left = { ...left, canReport: false, text: 'This trap is closed: it takes no more reports.' };
   news.textContent = left.text;
   news.className = left.canReport ? '' : 'error';

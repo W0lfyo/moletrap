@@ -1,6 +1,7 @@
 // The relay: it pays the gas, so a witness needs no BNB and no account.
 // It only ever sees encrypted values. It can refuse a report, but it cannot read it, change it or take the reward.
 import {
+  ContractFunctionRevertedError,
   createPublicClient,
   createWalletClient,
   fallback,
@@ -10,6 +11,7 @@ import {
   parseEventLogs,
   size,
   type Address,
+  type BaseError,
   type Hex,
   type TransactionReceipt,
 } from 'viem';
@@ -24,7 +26,8 @@ import { DEMO, FUNDED_BY_HAND, MOLETRAP, moletrapAbi, ZCASH } from '../shared/mo
 import { readRewardText, type RewardState } from '../shared/reward.ts';
 import { timeForZec } from '../shared/rules.ts';
 import { practiceWallet, type PayInPractice } from './practice.ts';
-import { zecPayments, type ZecPayment } from './zcash.ts';
+import { verdictReader, type ReadVerdict } from './verdict.ts';
+import { DAY_OF_BLOCKS, zecPayments, type ListPayments } from './zcash.ts';
 
 /** The usual price is 0.1 gwei. Above ten times that, the relay waits rather than empty its account. */
 const MAX_GAS_PRICE = 1_000_000_000n;
@@ -45,6 +48,13 @@ const REPORTS_PER_VISITOR = 15;
 const REPORTS_PER_HOUR = 60;
 /** Free reports stop at 60: a mole could fill the hour with them. The places above are for reports paid in ZEC. */
 const REPORTS_PER_HOUR_WITH_PAID = 120;
+/**
+ * For one trap, in its whole life. The relay pays the stake for the witness, so a guess would be free for whoever sends it:
+ * 100 tries against 20 partners find a version less than once in a thousand traps. A report paid in ZEC costs more than its stake.
+ */
+export const FREE_REPORTS_PER_TRAP = 100;
+/** How many reports the relay reads on chain in one call. */
+const REPORTS_PER_CALL = 400;
 /** The practice wallet holds little: about a hundred payments. */
 const PRACTICE_PER_VISITOR = 3;
 /** BSC testnet makes a block every 0.45 second. Its public servers search 10,000 blocks at most. */
@@ -70,15 +80,19 @@ class Refused extends Error {
   }
 }
 
+const reverted = (error: unknown) =>
+  (error as BaseError).walk?.((cause) => cause instanceof ContractFunctionRevertedError) != null;
+
 /**
- * `payments` lists what the relay received in ZEC, `look` reads a reward, and `payInPractice` pays for a visitor of the demo.
- * Only the tests give their own.
+ * `payments` lists what the relay received in ZEC, `look` reads a reward, `payInPractice` pays for a visitor of the demo, and
+ * `readVerdict` asks Zama for the result of a report. Only the tests give their own.
  */
 export function createRelay(
   env: RelayEnv,
   payments = env.ZEC_RELAY_VIEWING_KEY ? listPayments(env.ZEC_RELAY_VIEWING_KEY) : undefined,
   look: (wallet: Filled, most?: number) => () => Promise<RewardState> = rewardReader,
   payInPractice: PayInPractice | undefined = env.ZEC_PRACTICE_WORDS ? practiceWallet(env.ZEC_PRACTICE_WORDS) : undefined,
+  readVerdict?: ReadVerdict,
 ) {
   const chain = bscTestnet;
   const transport = fallback([
@@ -86,6 +100,7 @@ export function createRelay(
     http('https://bsc-testnet-rpc.publicnode.com'),
   ]);
   const publicClient = createPublicClient({ chain, transport, pollingInterval: 700 });
+  readVerdict ??= verdictReader(publicClient);
   const key = env.RELAY_PRIVATE_KEY;
   const account = key ? privateKeyToAccount(key as Hex, { nonceManager: createNonceManager({ source: jsonRpc() }) }) : undefined;
   const reserve = BigInt(env.RELAY_RESERVE_WEI || RESERVE);
@@ -195,6 +210,30 @@ export function createRelay(
     }
   }
 
+  /** The trap of each report on chain, in order: 0 or more when this relay sent it. What is read once never changes. */
+  const traps: number[] = [];
+
+  async function checkFreeReports(trapId: number) {
+    for (;;) {
+      const first = traps.length;
+      const batch = await publicClient.multicall({
+        contracts: Array.from({ length: REPORTS_PER_CALL }, (_, i) => ({ ...contract, functionName: 'getReport' as const, args: [BigInt(first + i)] as const })),
+        batchSize: 64_000,
+      });
+      // The first number without a report is the end. Any other failure comes from the network.
+      const end = batch.findIndex(({ status }) => status === 'failure');
+      if (end >= 0 && !reverted(batch[end].error)) throw batch[end].error;
+      // Another visitor may have read the same ones in the meantime.
+      if (traps.length !== first) continue;
+      const mine = wallet().account.address;
+      for (const { result } of batch.slice(0, end < 0 ? undefined : end)) traps.push(result![1] === mine ? Number(result![0]) : -1);
+      if (end >= 0) break;
+    }
+    if (traps.filter((each) => each === trapId).length >= FREE_REPORTS_PER_TRAP) {
+      throw new Refused(503, `This trap has had ${FREE_REPORTS_PER_TRAP} reports: a new one must be paid in ZEC. Otherwise, anyone could guess the version of a partner for free.`);
+    }
+  }
+
   const reportIn = (body: Record<string, unknown>): Report => ({
     trapId: Number(index(body.trapId)),
     leak: handle(body.leak),
@@ -203,32 +242,53 @@ export function createRelay(
   });
 
   async function reportLeak(body: Record<string, unknown>, visitor: string) {
-    return deliver(reportIn(body), REPORTS_PER_HOUR, () =>
-      count(reported, visitor, REPORTS_PER_VISITOR, 60 * MINUTE, 'You sent many reports this hour. Try later: the recorded run below shows everything.'),
-    );
+    const report = reportIn(body);
+    return deliver(report, REPORTS_PER_HOUR, async () => {
+      await checkFreeReports(report.trapId);
+      count(reported, visitor, REPORTS_PER_VISITOR, 60 * MINUTE, 'You sent many reports this hour. Try later: the recorded run below shows everything.');
+    });
   }
 
-  async function deliver({ trapId, leak, mask, proof }: Report, most: number, checkVisitor = () => {}) {
+  async function deliver({ trapId, leak, mask, proof }: Report, most: number, checkFree = async () => {}) {
     const args = [BigInt(trapId), leak, mask, proof] as const;
     const [, , , stake] = await readTrap(trapId);
     // The relay pays the stake too: it stays out of traps where a wrong report would cost real sums.
     if (stake > DEMO.bond) throw new Refused(400, 'The stake of this trap is too high for this relay.');
     await checkReportRate(most);
-    checkVisitor();
+    await checkFree();
     const { logs, transactionHash } = await send({ functionName: 'reportLeak', args, value: stake });
     const [event] = parseEventLogs({ abi: moletrapAbi, eventName: 'LeakReported', logs });
     return { reportId: Number(event.args.reportId), hash: transactionHash };
   }
 
-  /** Payments with nothing more to do: sent, or refused for good. The contract takes a mask once, so none is sent twice. */
+  /** The report made with this mask, or undefined if it never reached the chain. */
+  const findReport = (mask: Hex) =>
+    publicClient.readContract({ ...contract, functionName: 'reportOf', args: [mask] }).then(Number, (error: unknown) => {
+      if (reverted(error)) return undefined;
+      throw error;
+    });
+
+  /** Writes the result of a report on chain, unless it is already there. */
+  async function finish(reportId: number) {
+    const [, , settled, handle] = await publicClient.readContract({ ...contract, functionName: 'getReport', args: [BigInt(reportId)] });
+    if (settled) return;
+    const { leaker, proof } = await readVerdict!(handle);
+    await send({ functionName: 'settle', args: [BigInt(reportId), leaker, proof] });
+  }
+
+  /** Payments with nothing more to do: their result is on chain, or they are refused for good. */
   const closed = new Set<string>();
   let collecting: Promise<{ sent: number }> | undefined;
 
-  /** Sends the reports that arrived in Zcash payments. Whoever asks does not say which payment matters to them. */
-  async function collect() {
+  /**
+   * Sends the reports that arrived in Zcash payments, and writes their results on chain. The page of every visitor asks for it,
+   * without a word about any payment: a witness who has paid can close the page, and never tells the relay which report is its own.
+   */
+  async function collect(blocks?: number) {
     if (payments === undefined) throw new Refused(503, 'This relay takes no Zcash payment.');
     let sent = 0;
-    for (const { id, amount, memo } of await payments()) {
+    const waiting: { id: string; reportId: number }[] = [];
+    for (const { id, amount, memo } of await payments(blocks)) {
       if (closed.has(id)) continue;
       const report = memoToReport(memo);
       if (report === undefined || amount < ZCASH.price) {
@@ -236,13 +296,24 @@ export function createRelay(
         continue;
       }
       try {
-        await deliver(report, REPORTS_PER_HOUR_WITH_PAID);
-        sent++;
-        closed.add(id);
+        // The contract takes a mask once: a report that another copy of the relay has sent is already there.
+        let reportId = await findReport(report.mask);
+        if (reportId === undefined) {
+          ({ reportId } = await deliver(report, REPORTS_PER_HOUR_WITH_PAID));
+          sent++;
+        }
+        waiting.push({ id, reportId });
       } catch (error) {
         // The contract said no: it would say it again. Anything else is tried again at the next call.
         if (error instanceof Refused && error.status === 400) closed.add(id);
       }
+    }
+    for (const { id, reportId } of waiting) {
+      await finish(reportId).then(
+        () => closed.add(id),
+        // Tried again at the next call. No detail: it would link a payment to a report.
+        () => console.error('Relay error: a result is not written on chain yet.'),
+      );
     }
     return { sent };
   }
@@ -324,14 +395,16 @@ export function createRelay(
           : error;
       });
 
+  /** One search at a time, whatever the number of visitors who ask. */
+  const collectOnce = (blocks?: number) => (collecting ??= collect(blocks).finally(() => (collecting = undefined)));
+
   const actions: Record<string, (body: Record<string, unknown>, visitor: string) => Promise<object>> = {
     '/api/trap': openTrap,
     '/api/report': reportLeak,
     '/api/settle': settle,
     '/api/funded': funded,
     '/api/practice': practice,
-    // One search at a time, whatever the number of visitors who ask.
-    '/api/zcash': () => (collecting ??= collect().finally(() => (collecting = undefined))),
+    '/api/zcash': () => collectOnce(),
   };
 
   function count(times: Map<string, number[]>, visitor: string, most: number, period: number, refusal: string) {
@@ -354,6 +427,11 @@ export function createRelay(
         count(looks, visitor, REWARDS_PER_MINUTE, MINUTE, 'Too many tries. Wait a minute.');
         return json(200, await reward(Number(trapId)), REWARD_CACHE);
       }
+      if (pathname === '/api/zcash' && request.method === 'GET') {
+        // Vercel calls this once a day: a payment is found even when nobody opens the site.
+        count(visits, visitor, REQUESTS_PER_MINUTE, MINUTE, 'Too many tries. Wait a minute.');
+        return json(200, await collectOnce(DAY_OF_BLOCKS));
+      }
       const action = actions[pathname];
       if (action === undefined) throw new Refused(404, 'Unknown address.');
       if (request.method !== 'POST') throw new Refused(405, 'Use POST.');
@@ -371,7 +449,7 @@ export function createRelay(
 }
 
 /** A damaged viewing key only turns off the payments: the rest of the relay does not need it. */
-function listPayments(viewingKey: string): (() => Promise<ZecPayment[]>) | undefined {
+function listPayments(viewingKey: string): ListPayments | undefined {
   try {
     return zecPayments(viewingKey);
   } catch {

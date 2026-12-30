@@ -74,14 +74,16 @@ describe('ZEC on the pages', () => {
   it('warns when the reward is worth more than half of a bond', () => {
     // Trap 24: 0.01 ZEC for a bond of 0.0001 BNB.
     assert.equal(rewardTooHigh(parseUnits('0.01', 8), parseEther('0.0001')), true);
-    assert.equal(rewardTooHigh(parseUnits('0.01', 8), parseEther('0.035')), true);
-    assert.equal(rewardTooHigh(parseUnits('0.01', 8), parseEther('0.036')), false);
+    assert.equal(rewardTooHigh(parseUnits('0.01', 8), parseEther('0.041')), true);
+    assert.equal(rewardTooHigh(parseUnits('0.01', 8), parseEther('0.042')), false);
   });
 
   it('starts the team page with a reward and a bond that go together, and that the free relay accepts', () => {
     const [bond, value] = [parseEther(TEAM_START.bond), parseEther(TEAM_START.value)];
     assert.ok(bond >= 2n * value);
     assert.equal(rewardTooHigh(parseUnits(TEAM_START.zec, 8), bond), false);
+    // The price of ZEC won 17% in one day of December 2026: this start still holds after a rise of half.
+    assert.equal(rewardTooHigh((parseUnits(TEAM_START.zec, 8) * 3n) / 2n, bond), false);
     assert.ok(stakeOf(20, bond, value) <= DEMO.bond);
   });
 

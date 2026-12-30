@@ -2,7 +2,7 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { formatEther, formatUnits } from 'viem';
 
 import fullFlow from '../../evidence/full-flow.json' with { type: 'json' };
-import zecLoop from '../../evidence/zec-loop.json' with { type: 'json' };
+import zecLoop from '../../evidence/zec-three.json' with { type: 'json' };
 import { formatOpening, formatPrice, formatSupply } from '../../shared/leak.ts';
 import { DEMO, OPEN_TRAP, ZCASH } from '../../shared/moletrap.ts';
 import { newWords, packPlan, unpackPlan, wordsToReward, type LaunchPlan } from '../../shared/secret.ts';
@@ -253,14 +253,14 @@ $('recorded').append(
 // The full loop in ZEC, from its evidence file too.
 const loop: [string, string, HTMLAnchorElement][] = [
   [`${zecLoop.reward.zec} ZEC`, 'The team fills a Zcash wallet, and locks its 24 words in the trap.', zecLink(zecLoop.reward.zcashPayment, 'See the payment')],
-  ['0.01 BNB', 'A partner locks its bond, and reads its version.', txLink(zecLoop.postBond.hash, 'See the bond')],
+  [`${zecLoop.postBonds.length} × ${zecLoop.bond}`, 'Each partner has a bond locked, and its own version.', txLink(zecLoop.postBonds[zecLoop.leaker - 1].hash, `See bond ${zecLoop.leaker}`)],
   [`${formatUnits(ZCASH.price, 8)} ZEC`, 'A witness reports this version, inside a private payment.', zecLink(zecLoop.zcashPayment, 'See the payment')],
   [`Partner ${zecLoop.leaker}`, 'The contract names the mole, and burns its bond.', txLink(zecLoop.settle.hash, 'See the verdict')],
   [`${zecLoop.rewardMoved.zec} ZEC`, 'The witness opens the wallet with the 24 words, and takes the money.', zecLink(zecLoop.rewardMoved.zcashPayment, 'See the payment')],
 ];
 $('loop-steps').append(...loop.map(([big, text, proof]) => el('li', {}, el('b', {}, big), el('span', {}, text), proof)));
 $('loop-about').append(
-  `Trap ${zecLoop.trapId}, on ${day(zecLoop.date)}, from this site with Noir Wallet, on test networks. We played every role, and only one partner had locked a bond: the contract had one version to compare. The chains show that the money left, not how the wallet was opened. `,
+  `Trap ${zecLoop.trapId}, on ${day(zecLoop.date)}, on test networks. A script of ours played every role, and anyone can run it. The day before, trap 29 went the same way from this site with Noir Wallet, with one version to compare. The chains show that the money left, not how the wallet was opened. `,
   link('https://github.com/W0lfyo/moletrap/blob/main/docs/zcash.md#3-the-full-loop-in-one-trap', 'How to check it'),
 );
 

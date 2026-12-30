@@ -71,6 +71,8 @@ nav .brand { margin-right: auto; font-size: 21px; font-weight: 800; letter-spaci
 
 /* The first screen: big words, the scene, one thing to do. */
 .hero {
+  /* The title keeps its old size for an instant when a phone turns: it must not widen the page. */
+  overflow-x: clip;
   position: relative; isolation: isolate; display: flex; flex-direction: column;
   min-height: max(100svh, 560px); padding: 84px var(--side) 26px;
 }
@@ -131,7 +133,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .progress .failed { color: var(--pink); font-weight: 600; }
 @keyframes turn { to { transform: rotate(1turn); } }
 [data-step='choose'] #trap-progress, [data-step='found'] .progress, [data-step='nobody'] .progress { font-size: 14.5px; }
-[data-step='choose'] #trap-progress .done:not(:has(a)), [data-step='found'] .progress .done:not(:has(a, .keep)), [data-step='nobody'] .progress .done:not(:has(a, .keep)) { display: none; }
+[data-step='choose'] #trap-progress .done:not(:has(a)), [data-step='found'] .progress .done:not(:has(a, .stays)), [data-step='nobody'] .progress .done:not(:has(a, .stays)) { display: none; }
 
 /* The answer. */
 .summary { display: grid; gap: 16px; }

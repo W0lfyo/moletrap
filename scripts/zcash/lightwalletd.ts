@@ -108,6 +108,7 @@ const transactionsOf = (block: Uint8Array) =>
   [...fieldsOf(block)].filter(([field]) => field === TRANSACTIONS).map(([, transaction]) => transaction as Uint8Array);
 
 const BLOCKS_PER_CALL = 5_000;
+const DOWNLOADS = 40;
 
 /**
  * Where these nullifiers appear on chain, from a block to the last one. No nullifier is sent to the server.
@@ -152,6 +153,14 @@ export async function recentTransactions(blocks: number, known: (id: string) => 
       .map((transaction) => field<Uint8Array>(transaction, 2)!)
       .map((bytes) => ({ bytes, id: Buffer.from(bytes).reverse().toString('hex') }))
       .filter(({ id }) => !known(id));
-    return Promise.all(ids.map(async ({ bytes, id }) => ({ id, ...(await download(ask, bytes)) })));
+    const found: { id: string; bytes: Uint8Array; block: number }[] = [];
+    // Among thousands of questions, the server refuses one from time to time: it answers the second time.
+    const patiently = (id: Uint8Array) =>
+      download(ask, id).catch(() => new Promise((resolve) => setTimeout(resolve, 1_000)).then(() => download(ask, id)));
+    const work = async () => {
+      for (let next = ids.pop(); next !== undefined; next = ids.pop()) found.push({ id: next.id, ...(await patiently(next.bytes)) });
+    };
+    await Promise.all(Array.from({ length: DOWNLOADS }, work));
+    return found;
   });
 }

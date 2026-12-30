@@ -60,7 +60,7 @@ if (process.env.VERCEL) {
     if (pays) cpSync(`node_modules/${wallet}`, `${folder}/node_modules/${wallet}`, { recursive: true });
     writeFileSync(
       `${folder}/.vc-config.json`,
-      JSON.stringify({ runtime: 'nodejs22.x', handler: 'index.mjs', launcherType: 'Nodejs', maxDuration: pays ? 300 : 60 }),
+      JSON.stringify({ runtime: 'nodejs22.x', handler: 'index.mjs', launcherType: 'Nodejs', maxDuration: pays || action === 'zcash' ? 300 : 60 }),
     );
   }
   writeFileSync(
@@ -69,6 +69,8 @@ if (process.env.VERCEL) {
       version: 3,
       // The page report.html answers at /report, and so on.
       overrides: Object.fromEntries(PAGES.slice(1).map((page) => [`${page}.html`, { path: page }])),
+      // Payments that arrive while nobody opens the site.
+      crons: [{ path: '/api/zcash', schedule: '0 5 * * *' }],
       routes: [{ src: '/(.*)', headers: SECURITY_HEADERS, continue: true }, { handle: 'filesystem' }],
     }),
   );

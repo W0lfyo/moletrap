@@ -5,7 +5,7 @@ import { FUNDED_BY_HAND, ZCASH } from '../shared/moletrap.ts';
 import { readRewardText } from '../shared/reward.ts';
 import { findReport, getTrap } from '../web/src/chain.ts';
 import { readReport } from '../web/src/zama-core.ts';
-import { fullLoop, fundedRun, keyOfLastRun, paidReport, payments, type PaidReport } from './zcash/evidence.ts';
+import { fullLoops, fundedRun, keyOfLastRun, paidReport, payments, type PaidReport } from './zcash/evidence.ts';
 import { fetchTransaction } from './zcash/lightwalletd.ts';
 import { openDisclosed, parseViewingKey, paymentsIn } from './zcash/orchard.ts';
 import { rewardReader } from './zcash/reward.ts';
@@ -42,8 +42,7 @@ async function moneyOf(trapId: number, expected?: string): Promise<string[]> {
 }
 
 /** One trap, in the order of the chains: the money of the team, the report, the money of the witness. */
-async function checkLoop() {
-  const loop = fullLoop();
+async function checkLoop(loop: ReturnType<typeof fullLoops>[number]) {
   const [filled, ...moved] = await moneyOf(loop.trapId, loop.rewardMoved.recipient);
   console.log(filled);
   await checkReport(loop);
@@ -70,8 +69,11 @@ try {
   const trapId = process.argv[2];
   if (trapId !== undefined && !/^\d{1,9}$/.test(trapId)) throw new Error('Give the number of a trap.');
   if (trapId === undefined) {
-    console.log('The full loop, in one trap:');
-    await checkLoop();
+    const [three, byHand] = fullLoops();
+    console.log('The full loop, with three versions to compare:');
+    await checkLoop(three);
+    console.log('\nThe full loop, by hand with Noir Wallet:');
+    await checkLoop(byHand);
     console.log('\nEarlier runs:');
     await checkReport(paidReport());
     await checkReward();

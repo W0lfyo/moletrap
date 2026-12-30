@@ -2,7 +2,7 @@
 import { formatEther, getAddress, isAddress, parseEther, parseEventLogs, parseUnits, type Address } from 'viem';
 
 import { testWalletOf } from '../../scripts/zcash/orchard.ts';
-import { formatOpening, parseLeak, parseOpening, parsePrice, parseSupply } from '../../shared/leak.ts';
+import { formatOpening, formatSupply, parseLeak, parseOpening, parsePrice, parseSupply } from '../../shared/leak.ts';
 import { DEMO, moletrapAbi } from '../../shared/moletrap.ts';
 import { MAX_NAME, writeReward } from '../../shared/reward.ts';
 import { closingProblem, CONNECTING_NOIR, noirConnected, rewardTooHigh, roundNumbers, stakeOf, TEAM_START, ZEC_PRICE, zecToBnb } from '../../shared/rules.ts';
@@ -82,9 +82,24 @@ function readRules(): Rules {
 }
 
 // As soon as the team leaves a field, before it goes further.
-$('plan-form').addEventListener('change', () => {
+function checkNumbers() {
   const [price, opening, supply] = [parsePrice(field('plan-form', 'price')), parseOpening(field('plan-form', 'opening')), parseSupply(field('plan-form', 'supply'))];
   $('round-warning').textContent = roundWarning({ price, opening, supply });
+}
+$('plan-form').addEventListener('change', checkNumbers);
+
+const start = (form: string, name: string, value: string) => (($<HTMLFormElement>(form).elements.namedItem(name) as HTMLInputElement).value = value);
+/** The price is round on purpose: the page then says why it is a bad one. The partners are two test accounts of ours. */
+$('example').addEventListener('click', () => {
+  const example = {
+    name: 'Launch of MOLE',
+    price: '0.042',
+    supply: formatSupply(DEMO.plan.supply),
+    opening: formatOpening(DEMO.plan.opening),
+    partners: '0x5D5ACD446B77b1fDe886C65C903B5B4953Cb5eae\n0x9781a80Ea5A14134c27c4f2907A428E8F3540d4c',
+  };
+  for (const [name, value] of Object.entries(example)) start('plan-form', name, value);
+  checkNumbers();
 });
 function checkAmount() {
   const amount = amountOf(field('fill-form', 'amount'), 8);
@@ -121,6 +136,10 @@ function wordsAreKept() {
 
 $('fill-form').addEventListener('submit', async (event) => {
   event.preventDefault();
+  if (wallet === undefined) {
+    $('fill-error').textContent = 'Connect your BNB Chain wallet first, in step 1: without it, you could fill a reward and never open its trap.';
+    return;
+  }
   if (!wordsAreKept()) return;
   const amount = amountOf(field('fill-form', 'amount'), 8);
   if (amount === undefined) {
@@ -214,9 +233,15 @@ function readyToOpen() {
     `${name}: ${partners.length} partners, a bond of ${bnb(bond)} each, open until ${formatOpening(Number(deadline) / 60)} UTC. ` +
     (reward!.amount ? `Reward: ${zec(reward!.amount)}.` : 'The reward wallet is empty.');
   $('open-warning').textContent = [roundWarning(unpackPlan(plan)), rewardWarning(reward!.amount ?? 0n, bond)].join(' ').trim();
-  $<HTMLButtonElement>('open-trap').disabled = false;
   $('open-progress').replaceChildren();
+  readyWallet();
   show('step-open');
+}
+
+/** Only the last step needs a wallet: until then, anyone can try the form. */
+function readyWallet() {
+  $<HTMLButtonElement>('open-trap').disabled = wallet === undefined || opened;
+  $('open-needs').hidden = wallet !== undefined;
 }
 
 $('open-trap').addEventListener('click', async () => {
@@ -250,9 +275,9 @@ $('open-trap').addEventListener('click', async () => {
   }
 });
 
-// Leaving now would lose the words of a wallet that holds money, or a secret already typed.
+// Leaving now would lose the words of a wallet that holds money. Without a BNB Chain wallet, it was only a try.
 addEventListener('beforeunload', (event) => {
-  if (reward !== undefined && !opened) event.preventDefault();
+  if (wallet !== undefined && reward !== undefined && !opened) event.preventDefault();
 });
 
 const STATUS = {
@@ -303,15 +328,13 @@ const asked = askedTrap();
 if (asked !== undefined) {
   void followAgain(asked);
 } else {
-  const start = (form: string, name: string, value: string) => (($<HTMLFormElement>(form).elements.namedItem(name) as HTMLInputElement).value = value);
   start('plan-form', 'closing', formatOpening(Math.floor(Date.now() / 60_000) + 7 * 24 * 60));
   start('plan-form', 'bond', TEAM_START.bond);
   start('plan-form', 'value', TEAM_START.value);
   start('fill-form', 'amount', TEAM_START.zec);
   askWallet((connected) => {
     wallet = connected;
-    $('ahead').hidden = true;
-    show('step-plan');
+    readyWallet();
     // Zama takes a second or two to load: start early. If it fails, the last step tries again.
     zama().catch(() => undefined);
   });

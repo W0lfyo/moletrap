@@ -17,8 +17,11 @@ export const payments = () => (read('zcash') as { payments: string[] }).payments
 export type PaidReport = { trapId: number; reportId: number; leaker: number; zcashPayment: string; opening: Disclosure };
 export const paidReport = () => read('zec-site') as PaidReport;
 
-/** One trap with everything: the team fills the reward, a witness pays its report in ZEC, then moves the reward. */
-export const fullLoop = () => read('zec-loop') as PaidReport & { rewardMoved: { recipient: string } };
+/**
+ * Traps with everything: the team fills the reward, a witness pays its report in ZEC, then moves the reward.
+ * The first one had three versions to compare. The second one was played by hand, from the site, with Noir Wallet.
+ */
+export const fullLoops = () => ['zec-three', 'zec-loop'].map((file) => read(file) as PaidReport & { rewardMoved: { recipient: string } });
 
 /** The viewing key of the reward, as anyone reads it on BSC testnet. */
 export async function keyOfLastRun(): Promise<string> {

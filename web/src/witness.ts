@@ -7,7 +7,7 @@ import { ZCASH } from '../../shared/moletrap.ts';
 import { adviceFor } from '../../shared/reward.ts';
 import { CONNECTING_NOIR, noirConnected, timeForZec } from '../../shared/rules.ts';
 import { newMask, packPlan, rewardToWords, type LaunchPlan } from '../../shared/secret.ts';
-import { findReport, getTrap, type Trap } from './chain.ts';
+import { findReport, findResult, getTrap, type Trap } from './chain.ts';
 import { collectPayments, payInPractice, relayInfo, sendReport, settleReport, type RelayInfo } from './relay.ts';
 import { forgetReports, keepReport, keptReports, type KeptReport } from './reports.ts';
 import { bnb } from './trap.ts';
@@ -132,6 +132,8 @@ export function connectReports(page: WitnessPage) {
   });
 
   if (keptReports().length > 0) $('step-kept').hidden = false;
+  // The page of every visitor, whether it has paid or not.
+  collectPayments().catch(() => undefined);
   $('read-kept').addEventListener('click', () => readKept(page));
   $('forget-kept').addEventListener('click', () => {
     if (!confirm(LOSE_WORDS)) return;
@@ -176,13 +178,14 @@ async function report(page: WitnessPage, trap: Target, leak: LaunchPlan, way: Wa
   if (result.leaker !== 0) await page.refresh?.(trap.id, result.leaker).catch(() => undefined);
   offerZec();
   try {
-    const { seizedFrom } = await step(
+    const { burned } = await step(
       'report-progress',
       'Writing the result on chain',
-      () => settleReport({ reportId, leaker: result.leaker, proof: result.proof }),
+      // For a paid report, the relay does it without being asked: this page does not tell which one is ours.
+      () => (way === 'free' ? settleReport({ reportId, leaker: result.leaker, proof: result.proof }).then(({ hash, seizedFrom }) => ({ hash, burned: seizedFrom !== null })) : settled(reportId)),
       ({ hash }) => ['The result is on chain: ', txLink(hash)],
     );
-    shown.bondIs(seizedFrom === null ? 'before' : 'now');
+    shown.bondIs(burned ? 'now' : 'before');
   } catch {
     shown.bondIs('failed');
   }
@@ -215,10 +218,10 @@ async function payReport(sealed: Report, way: Way, wallet: Wallet | undefined): 
   freeze(false);
   const reportId = await step(
     'report-progress',
-    WAITING,
-    (say) => arrival(sealed.mask, say),
+    way === 'own' ? `${WAITING} ${CLOSE_IT}` : WAITING,
+    (say) => arrival(sealed.mask, (text) => say(way === 'own' ? `${text} ${CLOSE_IT}` : text)),
     // Stays on screen with the result: it says how the report arrived.
-    () => [el('span', { className: 'keep' }, 'The relay found a payment, and sent the report inside it to the contract.')],
+    () => [el('span', { className: 'stays' }, 'The relay found a payment, and sent the report inside it to the contract.')],
   );
   setStage({ step: 'sending', title: 'Checking blind.' });
   freeze(true);
@@ -236,7 +239,8 @@ export function byHand(transfer: { to: string; amount: string; memo?: string }) 
   return el('dl', { className: 'by-hand' }, ...lines);
 }
 
-const WAITING = 'Waiting for a Zcash block to take the payment, usually one or two minutes. Keep this page open.';
+const WAITING = 'Waiting for a Zcash block to take the payment, usually one or two minutes.';
+const CLOSE_IT = 'Once it is paid, you can also close this page, and read your answer later in this browser: the relay then never learns which report is yours.';
 
 /** Waits until the report is on BSC testnet. The browser looks there itself: the relay cannot pretend. */
 async function arrival(maskHandle: Hex, say: (text: string) => void): Promise<number> {
@@ -244,14 +248,26 @@ async function arrival(maskHandle: Hex, say: (text: string) => void): Promise<nu
   const mine = attempt;
   let problem = new Error('The payment has not arrived. If you paid, reload this page in a few minutes: it keeps your mask.');
   while (Date.now() < start + 15 * 60_000) {
-    await collectPayments().catch((error: Error) => (problem = error));
+    // Not awaited: the relay answers once the result is on chain too, and the report is there before.
+    collectPayments().catch((error: Error) => (problem = error));
     const reportId = await findReport(maskHandle).catch(() => undefined);
     if (mine !== attempt) throw new Error('Replaced by a newer report.');
     if (reportId !== undefined) return reportId;
     say(`${WAITING} ${Math.round((Date.now() - start) / 1000)} seconds so far.`);
-    await new Promise((resolve) => setTimeout(resolve, 10_000));
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
   }
   throw problem;
+}
+
+/** Waits until the relay has written the result of a paid report. */
+async function settled(reportId: number) {
+  for (const start = Date.now(); Date.now() < start + 2 * 60_000; ) {
+    const result = await findResult(reportId).catch(() => undefined);
+    if (result !== undefined) return result;
+    collectPayments().catch(() => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+  }
+  throw new Error('The result is not on chain yet. The relay will write it at its next look.');
 }
 
 type Answer = Awaited<ReturnType<typeof readReport>> & { trapId: number; text: string; words: string | undefined; news: News };
@@ -264,12 +280,11 @@ async function readKept(page: WitnessPage) {
   try {
     const answers = await step('kept-progress', 'Reading the answer on chain', async () => {
       const paidInZec = keptReports().some((kept) => kept.paidInZec);
-      if (paidInZec) await collectPayments().catch(() => undefined);
       const all = (await Promise.all(keptReports().map(reopen))).filter((answer) => answer !== undefined);
       if (all.length === 0) {
         throw new Error(
           paidInZec
-            ? 'Your report is not on chain yet. If you paid less than an hour ago, try again in a minute.'
+            ? 'Your report is not on chain yet. The relay is looking for it: try again in a minute.'
             : 'Your report never reached the chain. You can delete it and start again.',
         );
       }
@@ -290,11 +305,13 @@ async function reopen(kept: KeptReport): Promise<Answer | undefined> {
   if (reportId === undefined) return undefined;
   // The page for witnesses can hold the report of a demo, and the demo the report of a real trap.
   const [result, { text }] = await Promise.all([readReport(reportId), getTrap(kept.trapId).catch(() => ({ text: '' }))]);
-  const settled =
-    result.settled ||
-    (await settleReport({ reportId, leaker: result.leaker, proof: result.proof }).then(() => true, () => false));
   const words = rewardToWords(result.maskedAnswer ^ BigInt(kept.mask));
-  return { ...result, trapId: kept.trapId, text, words, news: settled ? 'before' : 'failed' };
+  const answer = { ...result, trapId: kept.trapId, text, words };
+  if (result.settled) return { ...answer, news: 'before' };
+  // The relay writes the result of a paid report by itself. Asking for it would tell which one is ours.
+  if (kept.paidInZec) return { ...answer, news: 'pending' };
+  const written = await settleReport({ reportId, leaker: result.leaker, proof: result.proof }).then(() => true, () => false);
+  return { ...answer, news: written ? 'before' : 'failed' };
 }
 
 const said = (title: string, more: string) => [el('b', {}, title), more];
@@ -364,7 +381,7 @@ function wordsButton({ leaker, words, maskedAnswer, text }: Result, several: boo
       'div',
       { className: 'summary' },
       el('p', {}, adviceFor(text)),
-      el('p', { className: 'hint' }, 'Only this browser can read them. This is all the public sees: ', el('span', { className: 'number' }, toHex(maskedAnswer, { size: 32 }))),
+      el('p', { className: 'hint' }, 'Only you and the team know these words. This is all the public sees: ', el('span', { className: 'number' }, toHex(maskedAnswer, { size: 32 }))),
       el('div', { className: 'actions' }, copy, hide),
     );
     hide.addEventListener('click', () => {

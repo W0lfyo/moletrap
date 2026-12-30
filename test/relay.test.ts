@@ -10,6 +10,7 @@ import {
   encodeEventTopics,
   encodeFunctionResult,
   keccak256,
+  multicall3Abi,
   numberToHex,
   parseTransaction,
   toEventSelector,
@@ -21,9 +22,10 @@ import {
 } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 
-import { createRelay } from '../relay/handler.ts';
+import { createRelay, FREE_REPORTS_PER_TRAP } from '../relay/handler.ts';
 import type { PayInPractice } from '../relay/practice.ts';
-import type { ZecPayment } from '../relay/zcash.ts';
+import type { ReadVerdict } from '../relay/verdict.ts';
+import { DAY_OF_BLOCKS, type ZecPayment } from '../relay/zcash.ts';
 import { NotInBlock } from '../scripts/zcash/lightwalletd.ts';
 import { WrongReward, type Filled } from '../scripts/zcash/reward.ts';
 import { memoToReport, reportToMemo } from '../shared/memo.ts';
@@ -32,6 +34,18 @@ import { writeReward, type RewardState } from '../shared/reward.ts';
 import real from './zcash-coins.json' with { type: 'json' };
 
 const HANDLE = `0x${'11'.repeat(32)}`;
+/** The first bytes of an error of the contract: what a node answers for a report that does not exist. */
+const UNKNOWN_REPORT = toFunctionSelector('UnknownReport()');
+/** The answer to many calls at once, one result for each: undefined when the contract refuses. */
+const MANY = toFunctionSelector('aggregate3((address,bool,bytes)[])');
+const answerAll = (data: Hex, one: (data: Hex) => Hex | undefined) => {
+  const { args } = decodeFunctionData({ abi: multicall3Abi, data });
+  const calls = args![0] as unknown as readonly { callData: Hex }[];
+  const result = calls.map(({ callData }) => one(callData)).map((found) => ({ success: found !== undefined, returnData: found ?? UNKNOWN_REPORT }));
+  return encodeFunctionResult({ abi: multicall3Abi, functionName: 'aggregate3', result });
+};
+const reportAnswer = (trapId: number, relay: Address, settled = true) =>
+  encodeFunctionResult({ abi: moletrapAbi, functionName: 'getReport', result: [BigInt(trapId), relay, settled, HANDLE as Hex, HANDLE as Hex] });
 const post = (path: string, body: unknown) =>
   new Request(`http://localhost${path}`, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) });
 
@@ -102,8 +116,11 @@ describe('relay, limits of the demo account', () => {
     eth_getBlockByNumber: { number: '0xf4240', hash: HANDLE, timestamp: '0x1', gasLimit: '0x1', gasUsed: '0x0', transactions: [] },
     eth_estimateGas: '0x5208',
   };
-  /** `accepts`: the contract would take a report. `owner`: who opened the trap, the relay itself in the demo. */
-  type Network = { balance: bigint; deadlineIn: number; reports?: number; accepts?: boolean; owner?: Address };
+  /**
+   * `accepts`: the contract would take a report. `owner`: who opened the trap, the relay itself in the demo.
+   * `past`: the trap and the sender of every report already on chain.
+   */
+  type Network = { balance: bigint; deadlineIn: number; reports?: number; accepts?: boolean; owner?: Address; past?: [trapId: number, relay: Address][] };
   const openTrap = (network: Network, visitors?: string[]) => ask('/api/trap', trap, network, visitors);
   const sendReport = (network: Network, visitors?: string[]) => ask('/api/report', report, network, visitors);
 
@@ -130,7 +147,13 @@ describe('relay, limits of the demo account', () => {
         }));
       }
       if (method !== 'eth_call') return undefined;
+      const past = (data: Hex) => {
+        const found = network.past?.[Number(decodeFunctionData({ abi: moletrapAbi, data }).args![0])];
+        return found && reportAnswer(...found);
+      };
+      if (params[0].data.startsWith(MANY)) return answerAll(params[0].data, past);
       const call = decodeFunctionData({ abi: moletrapAbi, data: params[0].data });
+      if (call.functionName === 'reportOf') return undefined;
       if (call.functionName === 'trapCount') {
         return encodeFunctionResult({ abi: moletrapAbi, functionName: 'trapCount', result: 40n });
       }
@@ -213,6 +236,22 @@ describe('relay, limits of the demo account', () => {
     assert.equal((await ask('/api/report', report, network, visitors, minute)).status, 400);
   });
 
+  it('sends 100 free reports for a trap in its whole life, so that nobody guesses a version for free', async () => {
+    const stranger = privateKeyToAccount(generatePrivateKey()).address;
+    const network = { balance: 10n ** 18n, deadlineIn: 30 * 86_400 };
+    // Those of the other traps and of the other relays do not count, even when there are hundreds.
+    const others = Array.from({ length: 450 }, (_, i): [number, Address] => (i % 2 ? [39, stranger] : [7, team]));
+    const mine = Array.from({ length: FREE_REPORTS_PER_TRAP }, (): [number, Address] => [39, team]);
+    const last = await sendReport({ ...network, past: [...others, ...mine.slice(1)] });
+    assert.equal(last.status, 400);
+    assert.match(last.error, /The contract refuses this/);
+    const full = await sendReport({ ...network, past: [...others, ...mine] });
+    assert.equal(full.status, 503);
+    assert.match(full.error, /must be paid in ZEC/);
+    // 2,097,152 versions: fewer than one chance in a thousand to hit one of 20 partners.
+    assert.ok((FREE_REPORTS_PER_TRAP * 20) / 2 ** 21 < 1 / 1_000);
+  });
+
   /** As long as a real one, and for the values of `report`. */
   const proof = `0x0203${HANDLE.slice(2).repeat(2)}${'22'.repeat(196)}` as Hex;
 
@@ -237,6 +276,12 @@ describe('relay, limits of the demo account', () => {
     assert.equal((await sendReport(network)).status, 503);
     // The made-up contract refuses it: the relay did try, so the second visit asks nothing.
     const answer = await ask('/api/zcash', {}, network, ['a', 'b'], undefined, [payment(3)]);
+    assert.deepEqual(answer.asked, [3n, 'reports of the last hour']);
+  });
+
+  it('sends a paid report when the trap has had all its free ones', async () => {
+    const past = Array.from({ length: FREE_REPORTS_PER_TRAP }, (): [number, Address] => [3, team]);
+    const answer = await ask('/api/zcash', {}, { balance: 10n ** 18n, deadlineIn: 60, past }, ['a', 'b'], undefined, [payment(3)]);
     assert.deepEqual(answer.asked, [3n, 'reports of the last hour']);
   });
 
@@ -332,6 +377,7 @@ describe('relay, several copies at once', () => {
         topics: encodeEventTopics({ abi: moletrapAbi, eventName: 'LeakReported', args: { trapId: 1n, reportId, relay: relayAddress } }),
       }],
     });
+    const trap = encodeFunctionResult({ abi: moletrapAbi, functionName: 'getTrap', result: [relayAddress, 9_999_999_999n, 1n, 1n, 0n, 3n, ''] });
     const answers: Record<string, (params: Hex[]) => unknown> = {
       eth_chainId: () => '0x61',
       eth_blockNumber: () => '0xf4240',
@@ -340,7 +386,11 @@ describe('relay, several copies at once', () => {
       eth_getLogs: () => [],
       eth_getTransactionCount: () => numberToHex(next),
       eth_getBlockByNumber: () => ({ number: '0xf4240', hash: HANDLE, timestamp: '0x1', gasLimit: '0x1', gasUsed: '0x0', transactions: [] }),
-      eth_call: () => encodeFunctionResult({ abi: moletrapAbi, functionName: 'getTrap', result: [relayAddress, 9_999_999_999n, 1n, 1n, 0n, 3n, ''] }),
+      // No report on chain yet.
+      eth_call: ([call]) => {
+        const { data } = call as unknown as { data: Hex };
+        return data.startsWith(MANY) ? answerAll(data, () => undefined) : trap;
+      },
       eth_getTransactionReceipt: ([hash]) => receipt(mined.get(hash)!),
       eth_sendRawTransaction: ([raw]) => {
         sent++;
@@ -390,6 +440,112 @@ describe('relay, several copies at once', () => {
     assert.equal(answer.status, 502);
     // Once for each of its two servers.
     assert.equal(answer.sent, 2);
+  });
+});
+
+/** A made-up chain that keeps the reports it takes, and their results. Zama and Zcash are replaced. */
+describe('relay, reports paid in ZEC', () => {
+  const key = generatePrivateKey();
+  const relayAddress = privateKeyToAccount(key).address;
+  const values = [HANDLE, `0x${'33'.repeat(32)}`] as [Hex, Hex];
+  const proof = `0x0203${values.map((value) => value.slice(2)).join('')}${'22'.repeat(196)}` as Hex;
+  const memo = new Uint8Array(512);
+  memo.set(new TextEncoder().encode(reportToMemo({ trapId: 1, leak: values[0], mask: values[1], proof })));
+  const paid: ZecPayment = { id: 'a payment', amount: ZCASH.price, memo };
+
+  function network(test: TestContext) {
+    const state = { reports: [] as Hex[], settled: [] as [reportId: bigint, leaker: number][], calls: [] as string[], windows: [] as (number | undefined)[] };
+    const receipts = new Map<Hex, unknown>();
+    const word = (value: bigint | number) => numberToHex(value, { size: 32 });
+    const mine = (raw: Hex) => {
+      const { data } = parseTransaction(raw);
+      const hash = keccak256(raw);
+      const call = decodeFunctionData({ abi: moletrapAbi, data: data! });
+      state.calls.push(call.functionName);
+      const args = call.args as unknown as [bigint, Hex, Hex] & [bigint, number, Hex];
+      let topics: unknown[] = [];
+      if (call.functionName === 'reportLeak') {
+        topics = encodeEventTopics({ abi: moletrapAbi, eventName: 'LeakReported', args: { trapId: args[0], reportId: BigInt(state.reports.length), relay: relayAddress } });
+        state.reports.push(args[2]);
+      } else {
+        state.settled.push([args[0], Number(args[1])]);
+      }
+      const place = { address: MOLETRAP, blockHash: HANDLE, blockNumber: '0x1', transactionHash: hash, transactionIndex: '0x0', logIndex: '0x0', removed: false, data: '0x' };
+      receipts.set(hash, {
+        status: '0x1', transactionHash: hash, transactionIndex: '0x0', blockHash: HANDLE, blockNumber: '0x1', from: relayAddress, to: MOLETRAP,
+        cumulativeGasUsed: '0x1', gasUsed: '0x1', effectiveGasPrice: '0x1', contractAddress: null, logsBloom: `0x${'00'.repeat(256)}`, type: '0x0',
+        logs: topics.length > 0 ? [{ ...place, topics }] : [],
+      });
+      return hash;
+    };
+    const read = (data: Hex) => {
+      const call = decodeFunctionData({ abi: moletrapAbi, data });
+      if (call.functionName === 'getTrap') {
+        return encodeFunctionResult({ abi: moletrapAbi, functionName: 'getTrap', result: [relayAddress, 9_999_999_999n, 1n, 1n, 0n, 3n, ''] });
+      }
+      if (call.functionName === 'reportOf') {
+        const index = state.reports.indexOf(call.args[0]);
+        return index < 0 ? undefined : word(index);
+      }
+      const id = Number(call.args![0]);
+      return state.reports[id] === undefined ? undefined : reportAnswer(1, relayAddress, state.settled.some(([settled]) => settled === BigInt(id)));
+    };
+    const answers: Record<string, (params: never[]) => unknown> = {
+      eth_chainId: () => '0x61',
+      eth_blockNumber: () => '0xf4240',
+      eth_gasPrice: () => '0x5f5e100',
+      eth_estimateGas: () => '0xb4fd6',
+      eth_getLogs: () => [],
+      eth_getTransactionCount: () => numberToHex(state.calls.length),
+      eth_getBlockByNumber: () => ({ number: '0xf4240', hash: HANDLE, timestamp: '0x1', gasLimit: '0x1', gasUsed: '0x0', transactions: [] }),
+      eth_call: ([{ data }]: { data: Hex }[]) => read(data),
+      eth_getTransactionReceipt: ([hash]: Hex[]) => receipts.get(hash),
+      eth_sendRawTransaction: ([raw]: Hex[]) => mine(raw),
+    };
+    test.mock.method(globalThis, 'fetch', async (_: unknown, { body }: { body: string }) => {
+      const { id, method, params } = JSON.parse(body);
+      if (answers[method] === undefined) return Response.json({ jsonrpc: '2.0', id, error: { code: -32601, message: 'the method does not exist' } });
+      const result = answers[method](params as never[]);
+      if (result === undefined) return Response.json({ jsonrpc: '2.0', id, error: { code: 3, message: 'execution reverted', data: UNKNOWN_REPORT } });
+      return Response.json({ jsonrpc: '2.0', id, result });
+    });
+    const list = async (blocks?: number) => (state.windows.push(blocks), [paid]);
+    /** A new copy of the relay, which remembers nothing. */
+    const copy = (verdict: ReadVerdict) => createRelay({ RELAY_PRIVATE_KEY: key }, list, undefined, undefined, verdict);
+    return { state, copy };
+  }
+  const partner2: ReadVerdict = async () => ({ leaker: 2, proof: '0x99' });
+
+  it('sends the report and writes its result alone, once, whoever asks', async (test) => {
+    const { state, copy } = network(test);
+    const relay = copy(partner2);
+    const first = await relay(post('/api/zcash', {}), 'a visitor');
+    assert.deepEqual([first.status, await first.json()], [200, { sent: 1 }]);
+    assert.deepEqual(state.reports, [values[1]]);
+    assert.deepEqual(state.settled, [[0n, 2]]);
+    // The same copy, then another one: nothing is left to do, and nothing is paid twice.
+    assert.deepEqual(await (await relay(post('/api/zcash', {}), 'another')).json(), { sent: 0 });
+    assert.deepEqual(await (await copy(partner2)(post('/api/zcash', {}), 'another')).json(), { sent: 0 });
+    assert.deepEqual(state.calls, ['reportLeak', 'settle']);
+  });
+
+  it('writes the result later when Zama was not ready, without sending the report again', async (test) => {
+    const { state, copy } = network(test);
+    test.mock.method(console, 'error', () => {});
+    const late = await copy(async () => { throw new Error('not ready'); })(post('/api/zcash', {}), 'a visitor');
+    assert.deepEqual([late.status, await late.json()], [200, { sent: 1 }]);
+    assert.deepEqual(state.settled, []);
+    await copy(partner2)(post('/api/zcash', {}), 'another');
+    assert.deepEqual(state.calls, ['reportLeak', 'settle']);
+  });
+
+  it('looks at a whole day of blocks when Vercel wakes it up', async (test) => {
+    const { state, copy } = network(test);
+    const relay = copy(partner2);
+    const answer = await relay(new Request('http://localhost/api/zcash'), 'the clock');
+    assert.deepEqual(await answer.json(), { sent: 1 });
+    await relay(post('/api/zcash', {}), 'a visitor');
+    assert.deepEqual(state.windows, [DAY_OF_BLOCKS, undefined]);
   });
 });
 

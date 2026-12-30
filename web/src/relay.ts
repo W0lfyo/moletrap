@@ -28,8 +28,17 @@ export const sendReport = (body: { trapId: number; leak: Hex; mask: Hex; proof: 
 export const payInPractice = (body: { trapId: number; leak: Hex; mask: Hex; proof: Hex }) =>
   call<{ payment: string }>('/api/practice', body);
 
-/** Asks the relay to look for new Zcash payments. It does not say which one is ours, but `settleReport` then does. */
-export const collectPayments = () => call<{ sent: number }>('/api/zcash', {});
+/** The relay counts the requests of a visitor: this page asks every ten seconds at most. */
+let nextLook = 0;
+/**
+ * Asks the relay to look for new Zcash payments, to send their reports and to write the results. It says nothing about any
+ * payment. The page of every visitor asks once, so this question alone does not point at a witness.
+ */
+export async function collectPayments() {
+  if (Date.now() < nextLook) return;
+  nextLook = Date.now() + 10_000;
+  await call('/api/zcash', {});
+}
 
 /** The money in the reward wallet of a trap. `null` when the trap names no payment. */
 export const readReward = (trapId: number) => call<{ reward: RewardState | null }>(`/api/reward?trap=${trapId}`);

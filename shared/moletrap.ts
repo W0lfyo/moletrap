@@ -21,6 +21,7 @@ export const moletrapAbi = parseAbi([
   'function getReport(uint256 reportId) view returns (uint256 trapId, address relay, bool settled, bytes32 leaker, bytes32 maskedAnswer)',
   'event TrapCreated(uint256 indexed trapId, address indexed team, uint256 bond, uint256 stake, uint256 deadline)',
   'event LeakReported(uint256 indexed trapId, uint256 indexed reportId, address indexed relay)',
+  'event ReportSettled(uint256 indexed trapId, uint256 indexed reportId, uint256 leaker)',
   'event BondSeized(uint256 indexed trapId, uint256 indexed partner, uint256 amount)',
 ]);
 
@@ -40,8 +41,8 @@ export const ZCASH = {
  */
 export const PRACTICE = { accounts: 8, since: 4_803_690 };
 
-/** Opened from the team page and filled with Noir Wallet, until 31 January 2027. The home page shows its reward. */
-export const OPEN_TRAP = 24;
+/** Filled with test ZEC, with a bond worth three times its reward, until 31 January 2027. The home page shows its reward. */
+export const OPEN_TRAP = 61;
 
 /** Trap 7 was opened before the site wrote the payment next to the viewing key. This payment left 0.008928 ZEC in its wallet. */
 export const FUNDED_BY_HAND = { trapId: 7, payment: '9d12b3425c4ee7508d8b6d3a515cff495c2a64646e18c6ec89c816a1b4afcf91' };

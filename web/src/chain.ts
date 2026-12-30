@@ -25,6 +25,20 @@ export async function findReport(maskHandle: Hex): Promise<number | undefined> {
   }
 }
 
+/** The transaction that wrote the result of a report on chain, and whether it burned a bond. Undefined until then. */
+export async function findResult(reportId: number): Promise<{ hash: Hex; burned: boolean } | undefined> {
+  const [trapId, , settled] = await chain.readContract({ ...contract, functionName: 'getReport', args: [BigInt(reportId)] });
+  if (!settled) return undefined;
+  const latest = await chain.getBlockNumber({ cacheTime: 0 });
+  // A little more than ten minutes: for a page that has just waited for this result.
+  const range = { ...contract, fromBlock: latest > 2_000n ? latest - 2_000n : 0n, toBlock: latest } as const;
+  const [[result], bonds] = await Promise.all([
+    chain.getContractEvents({ ...range, eventName: 'ReportSettled', args: { reportId: BigInt(reportId) } }),
+    chain.getContractEvents({ ...range, eventName: 'BondSeized', args: { trapId } }),
+  ]);
+  return result && { hash: result.transactionHash, burned: bonds.some(({ transactionHash }) => transactionHash === result.transactionHash) };
+}
+
 export type Trap = {
   id: number;
   team: Address;

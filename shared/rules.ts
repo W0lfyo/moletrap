@@ -50,15 +50,15 @@ export const noirConnected = (accounts: number) =>
 /** False in the last 15 minutes of a trap: a ZEC payment takes a few minutes, and one that arrives too late is lost. */
 export const timeForZec = (deadline: number, now = Date.now()) => deadline * 1000 - now > 15 * MINUTE;
 
-/** Prices on CoinGecko: $815 for a ZEC, $462 for a BNB. Test money is worth nothing: this only compares a reward with a bond. */
-export const ZEC_PRICE = { inBnb: '1.77', on: '29 December 2026' };
+/** Prices on CoinGecko: $955 for a ZEC, $460 for a BNB. Test money is worth nothing: this only compares a reward with a bond. */
+export const ZEC_PRICE = { inBnb: '2.08', on: '30 December 2026' };
 /** From hundred-millionths of a ZEC to wei. */
-export const zecToBnb = (zec: bigint) => zec * 177n * 10n ** 8n;
+export const zecToBnb = (zec: bigint) => zec * 208n * 10n ** 8n;
 /** Then a mole gains by reporting itself, whatever value the team declared. */
 export const rewardTooHigh = (zec: bigint, bond: bigint) => 2n * zecToBnb(zec) > bond;
 
-/** What the team page proposes, in BNB and in ZEC. */
-export const TEAM_START = { bond: '0.01', value: '0.005', zec: '0.0025' };
+/** What the team page proposes, in BNB and in ZEC. The price moves while a trap is open: this reward is a third of the bond, not half. */
+export const TEAM_START = { bond: '0.01', value: '0.005', zec: '0.0015' };
 
 /** The stake of a report in wei, as the contract computes it. */
 export const stakeOf = (partners: number, bond: bigint, value: bigint) => (10n * BigInt(partners) * (bond + value)) / 2n ** 21n + 1n;

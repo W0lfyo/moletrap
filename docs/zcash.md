@@ -4,17 +4,19 @@ Everything here is on the Zcash testnet, with test ZEC. ZEC has two jobs: it car
 
 ## 1. The report travels in a ZEC payment
 
-A witness has no BNB, and a free relay must limit its visitors: ours refuses free ones after 60 reports in an hour, which a mole could fill. Reports paid in ZEC go on up to 120, all counted together, and the payment itself is the envelope:
+A witness has no BNB, so a relay pays the gas and the stake for it. If this was free without limit, anyone could guess the version of a partner for nothing. So ours sends 60 free reports in an hour, and 100 for a trap in its whole life: a mole could use them up. A report paid in ZEC has no limit for its trap, and goes on up to 120 in an hour, all counted together. The payment itself is the envelope:
 
 1. The browser encrypts the leak and the mask with Zama, for the contract and this relay only.
 2. The result fits in the private message of a shielded payment: 363 characters, of 512 allowed. Format: `moletrap1.<trap>.<proof>`, in [`shared/memo.ts`](../shared/memo.ts).
 3. The site hands the payment to Noir Wallet, address, amount and message filled in. It asks the witness to share one account only, and warns if the wallet shares more: a site could link them. Without Noir Wallet, it shows the three to copy.
-4. The relay opens every private payment of the last 150 blocks with its viewing key, and sends the reports it finds to the contract: [`relay/zcash.ts`](../relay/zcash.ts). The contract did not change.
+4. The relay opens every private payment of the last 600 blocks, about four hours, with its viewing key. It sends the reports it finds to the contract, then writes their results on chain: [`relay/zcash.ts`](../relay/zcash.ts). The contract did not change.
+
+**The witness can close the page once it has paid, and read its answer later.** The page of every visitor asks the relay to look for payments, without a word about any of them, and Vercel asks once a day. So the relay never learns from the witness which report is its own. The free way cannot offer this: the page hands the report to the relay itself. A witness who keeps the page open gets its answer sooner, but its page then asks every ten seconds, and the relay can guess.
 
 | Who | What they learn |
 |---|---|
 | The Zcash chain | That a private payment exists. Not who paid, how much, to whom, or the message |
-| The relay | The amount, the number of the trap, and encrypted values it cannot open. Not the Zcash address that paid, but the internet address of the page that asks for the result |
+| The relay | The amount, the number of the trap, and encrypted values it cannot open. Not the Zcash address that paid. Also the internet address of everyone who opens the page of this trap, reporting or not |
 | The Zcash server that the relay asks | Nothing about our payments: the relay downloads all the private ones |
 
 The relay checks the amount against the commitment written on chain, so a payment that announces more than it holds is ignored. It needs no database: the contract takes a mask once, so a report cannot be sent twice.
@@ -25,7 +27,7 @@ Three real runs on 28 December 2026, 0.001 test ZEC each. A fourth, the next day
 - The same with the site on our computer: [`17a072df…7e7e0e`](https://testnet.zecblock.com/tx/17a072df3b50928a55977e683abbfde304492ebba48d0190a294d1d4b47e7e0e).
 - Before them, with the message pasted by hand and a script in place of the site: [`b5d94b01…f7509b`](https://testnet.zecblock.com/tx/b5d94b016c2dbeb53fbf2625ffb869bf7c548eac946c2766604f360146f7509b), [`evidence/zec-report.json`](../evidence/zec-report.json).
 
-**Anyone can check the first one.** We published the key of that single payment, not the viewing key of the relay. `npm run check-zec` uses it to open the message, checks the amount against the commitment, and finds the same encrypted report on BSC testnet.
+**Anyone can check the first one**, and those of section 3. We published the key of that single payment, not the viewing key of the relay. `npm run check-zec` uses it to open the message, checks the amount against the commitment, and finds the same encrypted report on BSC testnet.
 
 ### The practice wallet of the demo
 
@@ -37,12 +39,12 @@ A visitor who tries the demo rarely has test ZEC. So its second button makes a r
 
 This is practice, not privacy: the same server pays and relays, so it knows which payment belongs to which visitor. It only pays for the traps of the demo, three times an hour for a visitor, and stops with the free reports, so that nobody can fill the places of the witnesses who pay. It holds about a hundred payments, in eight accounts, so that several visitors can pay in the same minute. When it is empty, the page proposes the free way.
 
-**A full run from the public site**, on 30 December 2026: [the payment](https://testnet.zecblock.com/tx/d600c85d1a7dabe34741aeb4c6225da3cef738c8b49f3181be8becc37a43bafb), block 4,803,738, brought [the report](https://testnet.bscscan.com/tx/0x72b05f4d0fde47d12ce0de1395c5981ba563eab847b3d593f271ea3878b5d9d3) to trap 56, and [the bond of partner 2 burned](https://testnet.bscscan.com/tx/0xaceb1a9dff73b32cd7c57a71251f93d37479ad79bf2b4c49852e5bc162864223). A script pressed the buttons in a browser. The payment left 26 seconds after the click, and the page named the mole after 73 seconds. The same day, with the site on our computer, [another one](https://testnet.zecblock.com/tx/8e52f0811c69b799cdcd6448c03498cb8238245d6afc47a8f7c5f69ce921fef6) took 2 min 24 s: most of the time is the wait for a Zcash block.
+**A full run from the public site**, on 30 December 2026: [the payment](https://testnet.zecblock.com/tx/d600c85d1a7dabe34741aeb4c6225da3cef738c8b49f3181be8becc37a43bafb), block 4,803,738, brought [the report](https://testnet.bscscan.com/tx/0x72b05f4d0fde47d12ce0de1395c5981ba563eab847b3d593f271ea3878b5d9d3) to trap 56, and [the bond of partner 2 burned](https://testnet.bscscan.com/tx/0xaceb1a9dff73b32cd7c57a71251f93d37479ad79bf2b4c49852e5bc162864223). A script pressed the buttons in a browser. The payment left 26 seconds after the click, and the page named the mole after 73 seconds. The same day, with the site on our computer, [another one](https://testnet.zecblock.com/tx/8e52f0811c69b799cdcd6448c03498cb8238245d6afc47a8f7c5f69ce921fef6) took 2 min 24 s: most of the time is the wait for a Zcash block. In these runs, the page still asked the relay to write the result: since then, the relay does it alone.
 
 What it does not do:
 
 - The relay could keep the ZEC and send nothing. The witness would see that its report is not on chain, but would not be paid back.
-- It does not hide the internet address of the witness. Zama sees it when the browser encrypts. The page asks our relay to look for payments, then to write the result of its own report on chain, and it reads the public BSC server: both can tell which report comes from which address, not what it says. A relay that did all this by itself would not need these calls.
+- It does not hide the internet address of the witness from everybody. Zama sees it when the browser encrypts, and again with the public BSC server when it reads the answer: both can tell which report comes from which address, not what it says.
 - The payment must come from a private balance. The relay does not read payments made from a public address, and those would show who pays.
 - The price is fixed, 0.001 test ZEC. It is not computed from the cost in BNB.
 - A payment that arrives after the trap closes is lost: the relay keeps the ZEC, and the contract refuses the report. So the site stops offering this way 15 minutes before the end.
@@ -72,9 +74,11 @@ So this page never writes a payment in a trap before the money is there.
 
 **A real one: trap 24**, on 28 December 2026, from the public site with Noir Wallet. The payment of 0.01 test ZEC is [`f4075829…460220`](https://testnet.zecblock.com/tx/f4075829878391efdfac5666478723f4b4e070960051bbf72f3c5e0fec460220), block 4,796,608. Then came [the trap](https://testnet.bscscan.com/tx/0x7a0df29a8aba3a351b09c4a026b5f04c2479018b5c6c5215ac06b853fdc319bd) and [the bond of partner 1](https://testnet.bscscan.com/tx/0x8c7c5e8586e76b10a210ea36c2d72313533ef9459b8d2dc1cc2f8661c3e5fffc). One person played the team and partner 1, with the same account.
 
-This trap shows the money, not a good bond. On 29 December 2026, 1 ZEC was worth about 1.77 BNB (CoinGecko): with real money, its reward would be worth 0.0177 BNB, for a bond of 0.0001 BNB, and a mole would gain by reporting itself. A trap cannot be changed. The team page now starts with 0.0025 ZEC for a bond of 0.01 BNB, and warns when the reward is worth more than half of the bond.
+This trap shows the money, not a good bond. On 29 December 2026, 1 ZEC was worth about 1.77 BNB (CoinGecko): with real money, its reward would be worth 0.0177 BNB, for a bond of 0.0001 BNB, and a mole would gain by reporting itself. A trap cannot be changed. The team page now starts with 0.0015 ZEC for a bond of 0.01 BNB, and warns when the reward is worth more than half of the bond. The page keeps the price of one day, 2.08 BNB on 30 December 2026: a team must leave a margin, because the price moves while its trap is open.
 
 It is open until 31 January 2027: look inside with `npm run check-zec -- 24`. Hashes in [`evidence/team-page.json`](../evidence/team-page.json).
+
+**A better one: trap 61**, on the home page, open until the same day. 0.0015 test ZEC ([`92ec23e2…c66d40`](https://testnet.zecblock.com/tx/92ec23e2da516ae2d7447cd000d18fefd322871749c47c461dfc865671c66d40)), worth about 0.0031 BNB on 30 December 2026, for two bonds of 0.01 BNB: [`0xfcae…467d`](https://testnet.bscscan.com/tx/0xfcae08e8d806455d4fd31b1a7959af76f55a185ce5ac616b8fda1e87092b467d) and [`0x4787…2202`](https://testnet.bscscan.com/tx/0x4787b2569e537e77438a033fb01994bb20abf9d9b46a6cee38f1bc94baa22202). A script opened it ([`zec-loop.ts`](../scripts/bsc-testnet/zec-loop.ts), with `leave-open`), our practice wallet paid the reward, and the script did not keep the 24 words. Hashes in [`evidence/open-trap.json`](../evidence/open-trap.json).
 
 ### How the site reads the reward
 
@@ -90,6 +94,22 @@ What it does not do: money added later by another payment is not counted, and th
 
 ## 3. The full loop, in one trap
 
+On 30 December 2026, trap 59 went from the ZEC of the team to the ZEC of the witness, with **three versions to compare**. Hashes in [`evidence/zec-three.json`](../evidence/zec-three.json).
+
+| Who | Step | Transaction |
+|---|---|---|
+| Team | Fills a new wallet with 0.0015 test ZEC | [`cfa327ea…7ca4b0`](https://testnet.zecblock.com/tx/cfa327eafbca497f36684691f52ecd344d64cfe0f45282567f829f893f7ca4b0), block 4,803,890 |
+| Team | Encrypts its 24 words in trap 59, for three partners | [`0x5145…0d4c`](https://testnet.bscscan.com/tx/0x5145dcad78159b2e0f5c3a01fbcc318ce53081259f15dc609b2bde5a2a360d4c) |
+| Partners 1, 2 and 3 | Three bonds of 0.01 test BNB are locked, and the contract draws three versions | [`0xb4ec…9710`](https://testnet.bscscan.com/tx/0xb4ecd8f4e4d7d27d49de96fe476af5fcfb1a7067108c0d6fac93a1bc77419710), [`0xf409…4eb7`](https://testnet.bscscan.com/tx/0xf4094f933e12f541a8fe4658421a19f7d54d91c426b339d04423a754d6e44eb7), [`0x8424…6b30`](https://testnet.bscscan.com/tx/0x8424f71a9568ef7e13f93d3bcf0f0eda3c981ef0409b511c6f702610931b6b30) |
+| Witness | Reports the version of partner 2 inside a payment of 0.001 test ZEC | [`2d46ade3…8d4bf0`](https://testnet.zecblock.com/tx/2d46ade351c8116584964f647e4cd3b8ce08aa21a6074b7912c8a6ba448d4bf0), block 4,803,893 |
+| Relay | Finds the payment, and sends the report | [`0x4c3e…9cc5`](https://testnet.bscscan.com/tx/0x4c3e17dc6d22b91372a7def216bc19e31809f98894d118c6ce1c83b278bf9cc5) |
+| Contract | Names partner 2, and burns its bond | [`0x946a…adb2`](https://testnet.bscscan.com/tx/0x946a576352706c939f3fb1f059fbf51a5ef11923f3f86c8269e51cbc5da3adb2) |
+| Witness | Opens the wallet with the 24 words of the contract, and sends everything to another wallet of ours: 0.0014 ZEC | [`fcfb48f1…f03760`](https://testnet.zecblock.com/tx/fcfb48f1821458d74a05d71b0ca5c87b143674031f7fef0c81daf9f5a3f03760), block 4,803,894 |
+
+A script played every role in 2 min 33 s: [`zec-loop.ts`](../scripts/bsc-testnet/zec-loop.ts). The witness had the 24 words 44 seconds after paying. Our practice wallet paid the ZEC, one account of ours paid the three bonds, and the relay ran on our computer, with the code of the site. The part of the witness starts from the leak and its mask: it opens the wallet with what the contract answers, and with nothing from the team. That the script did what its code says rests on our word, but anyone can run it again: see [section 5](#5-run-it-yourself).
+
+### The same by hand, with Noir Wallet
+
 On 29 December 2026, trap 29 went from the ZEC of the team to the ZEC of the witness, on the public site, with Noir Wallet. Hashes in [`evidence/zec-loop.json`](../evidence/zec-loop.json).
 
 | Who | Step | Transaction |
@@ -104,11 +124,11 @@ On 29 December 2026, trap 29 went from the ZEC of the team to the ZEC of the wit
 
 The witness had the 24 words less than a minute after paying. Unlike in trap 24, the bond was worth more than twice the reward.
 
-**What anyone can check:** `npm run check-zec` starts with this trap. It opens the three payments, finds the paid report on BSC testnet, reads the verdict, and follows the reward out of the wallet.
+**What anyone can check:** `npm run check-zec` starts with these two traps. It opens the three payments of each, finds the paid report on BSC testnet, reads the verdict, and follows the reward out of the wallet.
 
 **What rests on our word:** that the contract gave these 24 words, and that they were enough to open the wallet. No public data can prove it: the team knows the words from the start. We filmed the screen, 8 min 47 s with the clock in view and three pauses, none of them between the start of the report and the last payment. The film is not online yet.
 
-One person played everybody, with separate accounts, and the account of the team gave the partner [its test BNB](https://testnet.bscscan.com/tx/0xb73bfc5fd1eb6976500fd211897040fc77645205128539b2e998b73278ffaa35). Partner 2 is a test account of ours that locked no bond, so the contract had one version to compare. The [other runs](../README.md#check-it) had three.
+One person played everybody, with separate accounts, and the account of the team gave the partner [its test BNB](https://testnet.bscscan.com/tx/0xb73bfc5fd1eb6976500fd211897040fc77645205128539b2e998b73278ffaa35). Partner 2 is a test account of ours that locked no bond, so the contract had one version to compare. Trap 59, above, had three.
 
 **Never use this wallet.** It is empty, and its 24 words are in the film.
 
@@ -122,7 +142,7 @@ Traps 4 to 6 are tries of the script with a made-up, empty wallet. A first run, 
 
 ## 4. Check the payments
 
-An explorer shows that a private payment exists, not what it holds. This command does, with public data only. It starts with the full loop, then opens the report of section 1 and the payments of trap 7:
+An explorer shows that a private payment exists, not what it holds. This command does, with public data only. It starts with the two full loops, then opens the report of section 1 and the payments of trap 7:
 
 ```sh
 npm ci --ignore-scripts
@@ -146,3 +166,5 @@ The viewing key of this wallet becomes public for ever: never use a wallet that 
 To receive reports in ZEC, create another wallet, put its viewing key in `.env` as `ZEC_RELAY_VIEWING_KEY`, and its shielded address in [`shared/moletrap.ts`](../shared/moletrap.ts). Then `npm start` shows the second button. This key stays secret: it opens every report payment.
 
 For the practice wallet, `npm run practice-wallet` creates its 24 words in `.env` and prints the address to fill from the faucet. Then `npm run practice-wallet -- share` divides the money between its accounts. Write the number of a block just before that in `PRACTICE`, in the same file: the server reads the chain from there.
+
+With both wallets, and 0.031 test BNB on RELAY, `npm run zec-loop` plays the whole of section 3 without Noir Wallet. It writes the hashes in `evidence/zec-three.json`. `npm run refund-demo` takes the two other bonds back, 45 minutes later.

@@ -1,0 +1,64 @@
+{
+  "date": "2026-12-30T13:22:05.659Z",
+  "contract": "0x59364A7c786a6C659B7FE13EBc9E7189Eb59Ece2",
+  "trapId": 59,
+  "team": "0x583737d9f9c1A73a44FA2b238d7136261bFd3964",
+  "bondsPaidBy": "0xFdd61101d7390f7fF626dd1d6449f440d95DCB3D",
+  "bond": "0.01 BNB",
+  "reward": {
+    "zcashPayment": "cfa327eafbca497f36684691f52ecd344d64cfe0f45282567f829f893f7ca4b0",
+    "zcashBlock": 4803890,
+    "zec": "0.0015"
+  },
+  "createTrap": {
+    "hash": "0x5145dcad78159b2e0f5c3a01fbcc318ce53081259f15dc609b2bde5a2a360d4c",
+    "time": "2026-12-30T13:21:50.000Z",
+    "gasUsed": 833738
+  },
+  "postBonds": [
+    {
+      "partner": 1,
+      "hash": "0xb4ecd8f4e4d7d27d49de96fe476af5fcfb1a7067108c0d6fac93a1bc77419710",
+      "time": "2026-12-30T13:21:55.000Z",
+      "gasUsed": 230379
+    },
+    {
+      "partner": 2,
+      "hash": "0xf4094f933e12f541a8fe4658421a19f7d54d91c426b339d04423a754d6e44eb7",
+      "time": "2026-12-30T13:21:57.000Z",
+      "gasUsed": 230379
+    },
+    {
+      "partner": 3,
+      "hash": "0x8424f71a9568ef7e13f93d3bcf0f0eda3c981ef0409b511c6f702610931b6b30",
+      "time": "2026-12-30T13:22:02.000Z",
+      "gasUsed": 230379
+    }
+  ],
+  "reportId": 68,
+  "leaker": 2,
+  "zcashPayment": "2d46ade351c8116584964f647e4cd3b8ce08aa21a6074b7912c8a6ba448d4bf0",
+  "zcashBlock": 4803893,
+  "opening": {
+    "action": 1,
+    "key": "5e011411355e4615a744322580b626085ff00f6c488f339df0b4fc607c156533",
+    "receiver": "bb5b25ca81a69b325a75c0918f7ca10843ae644b5a1899b48d8932185cb84c0c"
+  },
+  "report": {
+    "hash": "0x4c3e17dc6d22b91372a7def216bc19e31809f98894d118c6ce1c83b278bf9cc5",
+    "time": "2026-12-30T13:22:47.000Z",
+    "gasUsed": 847114
+  },
+  "settle": {
+    "hash": "0x946a576352706c939f3fb1f059fbf51a5ef11923f3f86c8269e51cbc5da3adb2",
+    "time": "2026-12-30T13:23:02.000Z",
+    "gasUsed": 427522
+  },
+  "secondsFromPaymentToWords": 44,
+  "rewardMoved": {
+    "zcashPayment": "fcfb48f1821458d74a05d71b0ca5c87b143674031f7fef0c81daf9f5a3f03760",
+    "zcashBlock": 4803894,
+    "zec": "0.0014",
+    "recipient": "1a46ffbd36019975c6fc4a7d9ce3c918c26bc368c419b69238d235abeff6add686d835b92d6b1058bdd593"
+  }
+}

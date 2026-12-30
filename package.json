@@ -18,6 +18,8 @@
     "funded-run": "hardhat run scripts/bsc-testnet/funded-run.ts --network bscTestnet",
     "check-zec": "node scripts/check-zec.ts",
     "practice-wallet": "node scripts/practice-wallet.ts",
+    "twenty": "hardhat run scripts/bsc-testnet/twenty.ts --network bscTestnet",
+    "zec-loop": "node scripts/bsc-testnet/zec-loop.ts",
     "refund-demo": "hardhat run scripts/bsc-testnet/refund-demo.ts --network bscTestnet"
   },
   "dependencies": {
