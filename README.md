@@ -14,7 +14,7 @@ With Moletrap:
 
 Why would a partner accept? To get the plan early: close enough to prepare, exact at the public announcement. Its bond comes back unless its version is reported.
 
-**[Try it](https://moletrap.vercel.app)**: one minute, or four with a real payment in test ZEC. No wallet needed.
+**[Try it](https://moletrap.vercel.app)**: one minute, or two to four with a real payment in test ZEC. No wallet needed.
 
 ## The judging criteria
 
